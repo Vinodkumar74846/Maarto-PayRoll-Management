@@ -31,27 +31,7 @@ services:
       - key: ADMIN_PASSWORD
         sync: false
       - key: APP_ORIGIN
-        fromService:
-          type: web
-          name: maarto-frontend
-          envVarKey: RENDER_EXTERNAL_URL
-
-  - type: web
-    name: maarto-frontend
-    runtime: docker
-    region: oregon
-    plan: free
-    rootDir: frontend
-    dockerfilePath: ./Dockerfile
-    dockerContext: .
-    envVars:
-      - key: PORT
-        value: 10000
-      - key: BACKEND_HOSTPORT
-        fromService:
-          type: web
-          name: maarto-backend
-          property: hostport
+        value: https://maarto-payroll-management.netlify.app
 
 databases:
   - name: maarto-db

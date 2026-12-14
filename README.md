@@ -27,7 +27,7 @@ Connect this repository to Netlify using the root netlify.toml. Set BACKEND_URL 
 
 ## Render free-tier demo
 
-The root `render.yaml` defines a Render Blueprint with the Java 25 API, Nginx frontend and PostgreSQL database. In Render, choose **New → Blueprint**, select this GitHub repository and the `main` branch, then deploy the Blueprint. Enter an admin email and password when prompted; Render generates the JWT secret and wires the database and frontend URL automatically. Open the frontend service's public URL after both web services become healthy.
+The root `render.yaml` deploys the Java API and PostgreSQL on Render. Netlify hosts the frontend. Check that APP_ORIGIN in the Blueprint matches your published Netlify URL. For a new Blueprint, select this repository and main branch and supply the admin email and password. For an existing Blueprint, sync the updated main branch. Check that maarto-backend is live and /actuator/health returns UP before rebuilding Netlify.
 
 This Blueprint intentionally selects Render's free plans for a temporary demo. Free web services can sleep, and free PostgreSQL databases expire after a limited period. Do not use this deployment for real payroll data; use paid persistent services and database backups for production.
 
