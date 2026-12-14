@@ -1,0 +1,27 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build"
+  },
+  "dependencies": {
+    "react": "latest",
+    "react-dom": "latest",
+    "react-router-dom": "latest",
+    "axios": "latest",
+    "react-hook-form": "latest",
+    "react-bootstrap": "latest",
+    "bootstrap": "~5.3.8",
+    "bootstrap-icons": "latest",
+    "recharts": "latest",
+    "@fontsource/inter": "latest",
+    "@fontsource/montserrat": "latest"
+  },
+  "devDependencies": {
+    "@types/react": "latest",
+    "@types/react-dom": "latest",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.1"
+  }
+}

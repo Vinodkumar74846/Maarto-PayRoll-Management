@@ -1,0 +1,266 @@
+import { useState } from "react";
+import { createRoot } from "react-dom/client";
+import { BrowserRouter, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { useForm } from "react-hook-form";
+import { Toast, Spinner } from "react-bootstrap";
+import { api, setSession, logout, type Session } from "./client";
+import Workspace from "./Workspace";
+import "bootstrap/dist/css/bootstrap.min.css";
+import "bootstrap-icons/font/bootstrap-icons.css";
+import "@fontsource/inter/400.css";
+import "@fontsource/inter/500.css";
+import "@fontsource/inter/600.css";
+import "@fontsource/montserrat/700.css";
+import "./style.css";
+
+function Brand() {
+  return (
+    <div className="brand">
+      <svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true">
+        <path fill="#f56421" d="M1 32V8h7l12 14L32 8h7v24h-8V20L20 33 9 20v12Z" />
+        <path fill="#159163" d="M13 7h14l-7 9Z" />
+      </svg>
+      <span>Maarto</span>
+    </div>
+  );
+}
+
+function Login({ enter }: { enter: (s: Session) => void }) {
+  const {
+    register,
+    handleSubmit,
+    formState: { isSubmitting },
+  } = useForm();
+  const token = new URLSearchParams(location.hash.slice(1)).get("reset");
+  const [mode, change] = useState(token ? "reset" : "login"),
+    [visible, show] = useState(false),
+    [note, tell] = useState("");
+  const submit = handleSubmit(async (values) => {
+    tell("");
+    try {
+      if (mode === "login") {
+        const { data } = await api.post("/auth/login", values);
+        setSession(data);
+        enter(data);
+      } else {
+        if (mode === "forgot") await api.post("/auth/forgot-password", { email: values.email });
+        else await api.post("/auth/reset-password", { token, password: values.password });
+        tell(
+          mode === "forgot"
+            ? "If your account exists, check your email for a reset link."
+            : "Password updated. Sign in to continue.",
+        );
+        history.replaceState({}, "", "/");
+        change("login");
+      }
+    } catch (e) {
+      tell((e as Error).message);
+    }
+  });
+  return (
+    <div className="login">
+      <section className="intro">
+        <Brand />
+        <div className="art" aria-hidden="true">
+          <div className="orbit" />
+          <div className="paper back" />
+          <div className="paper">
+            <div className="money">₹</div>
+            <strong>PAYSLIP</strong>
+            <hr />
+            <b />
+            <b />
+            <b />
+            <hr />
+            <div className="graph">
+              {[22, 39, 28, 54, 45, 73, 84].map((v) => (
+                <span key={v} style={{ height: v }} />
+              ))}
+            </div>
+          </div>
+          <div className="seal">
+            <i className="bi bi-check-lg" />
+          </div>
+        </div>
+        <div>
+          <small>MAARTO PAYROLL MANAGEMENT</small>
+          <h1>
+            Every payday,
+            <br />
+            in one place.
+          </h1>
+        </div>
+      </section>
+      <main>
+        <form onSubmit={submit} autoComplete="off">
+          <Brand />
+          <div className="kicker">ACCOUNT ACCESS</div>
+          <h1>
+            {mode === "login" ? "Welcome back" : mode === "forgot" ? "Forgot password?" : "New password"}
+          </h1>
+          <p>
+            {mode === "login"
+              ? "Sign in to Maarto Payroll Management."
+              : mode === "forgot"
+                ? "Enter your work email to receive a reset link."
+                : "Use at least 5 characters."}
+          </p>
+          {mode !== "reset" && (
+            <label>
+              Work email
+              <input
+                className="form-control"
+                required
+                type="email"
+                autoComplete="off"
+                placeholder="you@company.com"
+                {...register("email")}
+              />
+            </label>
+          )}
+          {mode !== "forgot" && (
+            <label>
+              Password
+              <div className="position-relative">
+                <input
+                  required
+                  minLength={mode === "reset" ? 5 : undefined}
+                  className="form-control pe-5"
+                  type={visible ? "text" : "password"}
+                  placeholder="Enter your password"
+                  autoComplete="new-password"
+                  {...register("password")}
+                />
+                <button
+                  type="button"
+                  aria-label="Toggle password visibility"
+                  className="eye"
+                  onClick={() => show(!visible)}
+                >
+                  <i className={"bi bi-eye" + (visible ? "-slash" : "")} />
+                </button>
+              </div>
+            </label>
+          )}
+          {mode === "login" && (
+            <button
+              className="link float-end"
+              type="button"
+              onClick={() => {
+                change("forgot");
+                tell("");
+              }}
+            >
+              Forgot password?
+            </button>
+          )}
+          <button className="btn btn-primary w-100 mt-4" disabled={isSubmitting}>
+            {isSubmitting ? (
+              <Spinner size="sm" />
+            ) : mode === "login" ? (
+              "Sign in"
+            ) : mode === "forgot" ? (
+              "Send reset link"
+            ) : (
+              "Update password"
+            )}{" "}
+            <i className="bi bi-arrow-right" />
+          </button>
+          {mode !== "login" && (
+            <button type="button" className="link mt-3" onClick={() => change("login")}>
+              Back to sign in
+            </button>
+          )}
+          {note && (
+            <div role="alert" className="note">
+              {note}
+            </div>
+          )}
+        </form>
+      </main>
+    </div>
+  );
+}
+const icons: Record<string, string> = {
+  Overview: "grid",
+  Employees: "people",
+  Attendance: "calendar2-check",
+  Payroll: "wallet2",
+  Payslips: "file-earmark-text",
+  Reports: "bar-chart",
+  Settings: "sliders",
+  Salary: "wallet2",
+  Profile: "person",
+};
+function App() {
+  const [session, enter] = useState<Session | null>(null),
+    [collapsed, toggle] = useState(false),
+    [notice, notify] = useState("");
+  const navigate = useNavigate(),
+    path = useLocation().pathname.slice(1);
+  if (!session)
+    return (
+      <Login
+        enter={(s) => {
+          enter(s);
+          navigate("/");
+        }}
+      />
+    );
+  const admin = session.role === "ADMIN";
+  const pages = admin
+    ? ["Overview", "Employees", "Attendance", "Payroll", "Payslips", "Reports", "Settings"]
+    : ["Overview", "Attendance", "Salary", "Payslips", "Profile"];
+  const page = pages.find((x) => x.toLowerCase() === path) || "Overview";
+  return (
+    <div className={"shell " + (collapsed ? "fold" : "")}>
+      <aside>
+        <Brand />
+        <small>WORKSPACE</small>
+        {pages.map((p) => (
+          <NavLink
+            key={p}
+            title={p}
+            to={p === "Overview" ? "/" : "/" + p.toLowerCase()}
+            onClick={() => {
+              if (innerWidth < 800) toggle(false);
+            }}
+          >
+            <i className={"bi bi-" + icons[p]} />
+            <span>{p}</span>
+          </NavLink>
+        ))}
+        <button onClick={logout} title="Sign out">
+          <i className="bi bi-box-arrow-left" />
+          <span>Sign out</span>
+        </button>
+      </aside>
+      <div className="work">
+        <header>
+          <button aria-label="Toggle navigation" onClick={() => toggle(!collapsed)}>
+            <i className="bi bi-list" />
+          </button>
+          <strong>Maarto Payroll Management</strong>
+          <span className="role">
+            <i className="bi bi-person-circle" /> {admin ? "Administrator" : "Employee"}
+          </span>
+        </header>
+        <Workspace key={page} page={page} admin={admin} notify={notify} />
+      </div>
+      <Toast
+        className="position-fixed bottom-0 end-0 m-3"
+        show={!!notice}
+        onClose={() => notify("")}
+        delay={4500}
+        autohide
+      >
+        <Toast.Body>{notice}</Toast.Body>
+      </Toast>
+    </div>
+  );
+}
+createRoot(document.getElementById("root")!).render(
+  <BrowserRouter>
+    <App />
+  </BrowserRouter>,
+);

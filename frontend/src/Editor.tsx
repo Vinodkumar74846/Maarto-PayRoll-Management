@@ -1,0 +1,424 @@
+import { useEffect, useState } from "react";
+import { useForm } from "react-hook-form";
+import { Modal, Spinner } from "react-bootstrap";
+import { api, download } from "./client";
+export type Row = Record<string, any>;
+export const money = (n: number) =>
+  new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(n);
+export const label = (s: string) =>
+  (
+    ({
+      numberText: "Bank account",
+      member: "PF member ID",
+      basic: "Basic + DA",
+      rate: "Employee PF (%)",
+      employer: "Employer PF (%)",
+      applicable: "Deduct PF from salary",
+      email: "Login email (username)",
+      thirty: "Use fixed 30-day divisor",
+      halves: "Unpaid half days",
+      sundays: "Approved Sundays",
+      person: "Employee name",
+      code: "Employee ID",
+      gross: "Monthly gross",
+      basis: "PF wage basis",
+      fixed: "Fixed employee PF",
+      ceiling: "PF wage ceiling",
+      pan: "PAN",
+      uan: "UAN",
+      ifsc: "IFSC",
+      esi: "ESI",
+      tds: "TDS",
+      employeePF: "Employee PF",
+      employerPF: "Employer PF",
+      loss: "Loss of pay days",
+    }) as Record<string, string>
+  )[s] || s.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
+export function Details({ data }: { data: Row }) {
+  return (
+    <div className="details">
+      {Object.entries(data)
+        .filter(([k]) => k !== "version" && k !== "id")
+        .map(([k, v]) => (
+          <div key={k}>
+            <small>{label(k)}</small>
+            <strong>{typeof v === "boolean" ? (v ? "Yes" : "No") : String(v || (v === 0 ? 0 : "—"))}</strong>
+          </div>
+        ))}
+    </div>
+  );
+}
+export function Breakdown({ row }: { row: Row }) {
+  const s = row.data;
+  return (
+    <>
+      <div className="summary">
+        <div>
+          <small>
+            {s.settings.company} · {s.attendance.period}
+          </small>
+          <h3>{s.employee.person}</h3>
+          {s.employee.code} · {s.employee.designation}
+        </div>
+        <div>
+          Net payable<h3>{money(s.net)}</h3>
+        </div>
+      </div>
+      <Details
+        data={{
+          payDate: s.payDate,
+          daily: money(s.daily),
+          employerPF: money(s.employerPf),
+          present: s.attendance.present,
+          sundays: s.attendance.sundays,
+          loss: s.attendance.loss,
+        }}
+      />
+      <div className="columns">
+        {["earnings", "deductions"].map((title, i) => (
+          <section key={title}>
+            <h4>{label(title)}</h4>
+            {Object.keys(s[title]).map((k) => (
+              <div key={k}>
+                {k}
+                <span>{money(s[title][k])}</span>
+              </div>
+            ))}
+            <strong>
+              Total<span>{money(i ? s.deducted : s.gross)}</span>
+            </strong>
+          </section>
+        ))}
+      </div>
+    </>
+  );
+}
+const fields: Record<string, string> = {
+  Employees:
+    "code person email department designation joined gross basic applicable pan uan member bank numberText ifsc",
+  Attendance: "code period present paid unpaid halves sundays remarks",
+  Settings: "company address basis rate employer ceiling fixed thirty",
+  Calculate: "payDate incentives bonus additional esi tds professionalTax advance other",
+  Batch: "payDate",
+};
+const numbers =
+  "gross basic rate employer ceiling fixed incentives bonus additional esi tds professionalTax advance other".split(
+    " ",
+  );
+const counts = "present paid unpaid halves sundays".split(" ");
+type Props = { dialog: Row; close: () => void; done: (message: string) => void; month: string; base: string };
+export default function Editor({ dialog, close, done, month, base }: Props) {
+  const { kind, row = {}, action } = dialog;
+  const edit = !!row.id;
+  const [error, fail] = useState(""),
+    [schedule, setSchedule] = useState<Row>(),
+    [file, choose] = useState<File>(),
+    [preview, setPreview] = useState<Row>();
+  const {
+    register,
+    handleSubmit,
+    watch,
+    formState: { isSubmitting },
+  } = useForm<Row>({
+    defaultValues:
+      kind === "Employees"
+        ? row.data || { applicable: true }
+        : kind === "Attendance"
+          ? { period: month, present: 0, paid: 0, unpaid: 0, halves: 0, sundays: 0, ...row }
+          : kind === "Settings"
+            ? row
+            : { payDate: new Date().toLocaleDateString("sv-SE") },
+  });
+  const code = watch("code"),
+    period = watch("period");
+  useEffect(() => {
+    if (kind !== "Attendance" || !code || !period) return;
+    let active = true;
+    const t = setTimeout(
+      () =>
+        api
+          .get("/admin/attendance/schedule", { params: { code, period } })
+          .then((r) => {
+            if (active) setSchedule(r.data);
+          })
+          .catch(() => {
+            if (active) setSchedule(undefined);
+          }),
+      300,
+    );
+    return () => {
+      active = false;
+      clearTimeout(t);
+    };
+  }, [code, period, kind]);
+  const submit = handleSubmit(async (values) => {
+    fail("");
+    try {
+      if (kind === "Import") {
+        if (!file) return;
+        const data = new FormData();
+        data.append("file", file);
+        const r = await api.post("/admin/attendance/import/" + (preview ? "confirm" : "preview"), data, {
+          params: { digest: preview?.digest },
+        });
+        if (!preview) {
+          setPreview(r.data);
+          return;
+        }
+      } else if (kind === "Confirm") {
+        if (action === "Deactivate" || action === "Activate")
+          await api.patch("/admin/employees/" + row.id + "/status", null, {
+            params: { enabled: !row.enabled },
+          });
+        else
+          await api.post("/admin/payroll/" + row.id + "/" + action, null, {
+            params: { version: row.version },
+          });
+      } else if (kind === "Employees") {
+        const { password, ...data } = values;
+        await api({
+          method: edit ? "put" : "post",
+          url: "/admin/employees" + (edit ? "/" + row.id : ""),
+          data: { data, password, version: row.version },
+        });
+      } else if (kind === "Attendance") {
+        await api({
+          method: edit ? "put" : "post",
+          url: "/admin/attendance/" + (edit ? row.id : "manual"),
+          data: values,
+        });
+      } else if (kind === "Settings") await api.put("/admin/settings", values);
+      else if (kind === "Calculate") {
+        const { payDate, ...adjustments } = values;
+        await api.post("/admin/payroll/calculate", { attendanceId: row.id, payDate, adjustments });
+      } else if (kind === "Batch")
+        await api.post(
+          "/admin/payroll/bulk-calculate",
+          dialog.ids.map((attendanceId: number) => ({ attendanceId, payDate: values.payDate })),
+        );
+      else if (kind === "Preview") {
+        await download(
+          base + "/payslips/" + row.id + "/download",
+          "Payslip-" + row.data.attendance.period + ".pdf",
+        );
+        close();
+        return;
+      }
+      done(["Calculate", "Batch"].includes(kind) ? "Draft created. Review in Payroll." : "Changes saved.");
+    } catch (e) {
+      fail((e as Error).message);
+    }
+  });
+  const heading =
+    kind === "Confirm"
+      ? label(action)
+      : kind === "Preview"
+        ? "Pay statement"
+        : kind === "Batch"
+          ? "Calculate " + dialog.ids.length + " drafts"
+          : kind === "Employees"
+            ? (edit ? "Edit" : "Add") + " employee"
+            : kind === "Attendance"
+              ? "Monthly attendance"
+              : kind === "Calculate"
+                ? "Calculate payroll"
+                : kind === "Import"
+                  ? "Import attendance"
+                  : "Payroll settings";
+  return (
+    <Modal
+      show
+      onHide={close}
+      backdrop={kind === "Employees" ? "static" : true}
+      keyboard={kind !== "Employees"}
+      size={kind === "Confirm" ? "sm" : "lg"}
+      centered
+      scrollable
+    >
+      <Modal.Header closeButton>
+        <Modal.Title>{heading}</Modal.Title>
+      </Modal.Header>
+      <Modal.Body>
+        {kind === "Preview" && <Breakdown row={row} />}
+        {kind === "Employees" && (
+          <>
+            <p className="note">
+              When enabled, employee PF is deducted at the company rate (12% of gross by default).
+            </p>
+            <p className="note">
+              Change the login email to update the username. Set a new password to reset access, or leave
+              it blank to keep the current password.
+            </p>
+            <p className="note">
+              Employees sign in on the same page with this email and password. They will see their own
+              employee portal under their name. The admin can add up to 50 employees.
+            </p>
+          </>
+        )}
+        {kind === "Confirm" && (
+          <p>
+            {row.data.person || row.data.employee.person} · {row.data.code || row.data.attendance.period}
+            <br />
+            {action === "reopen"
+              ? "Archive this record and withdraw the payslip? Recalculate from Attendance."
+              : action === "mark-paid"
+                ? "Paid records cannot be reopened. Continue?"
+                : "Confirm this action?"}
+          </p>
+        )}
+        {kind === "Import" && (
+          <>
+            <p>
+              One row per scheduled date. Use YYYY-MM-DD and PRESENT, PAID, UNPAID, HALF, SUNDAY or OFF.
+              Include only approved Sundays.
+            </p>
+            <button
+              className="link"
+              onClick={() =>
+                download("/admin/attendance/template", "attendance.csv").catch((e) => fail(e.message))
+              }
+            >
+              Download CSV template
+            </button>
+            <input
+              className="form-control my-3"
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              onChange={(e) => {
+                choose(e.target.files?.[0]);
+                setPreview(undefined);
+              }}
+            />
+            {preview && preview.rows.map((a: Row) => <Details key={a.code + a.period} data={a} />)}
+          </>
+        )}
+        {kind === "Calculate" && (
+          <p>
+            {row.person} · {row.period} · Enter approved adjustments in INR.
+          </p>
+        )}
+        {kind === "Batch" && (
+          <p>
+            Selected attendance rows will be calculated with no adjustments. A duplicate cancels the batch.
+          </p>
+        )}
+        {kind === "Settings" && (
+          <p>Changes apply to new calculations. Review PF settings with your payroll adviser before use.</p>
+        )}
+        {schedule && (
+          <div className="note">
+            {schedule.calendarDays} calendar days · {schedule.scheduled} scheduled · {schedule.sundays}{" "}
+            Sundays
+          </div>
+        )}
+        <form id="editor" onSubmit={submit} className="fields">
+          {fields[kind] &&
+            (fields[kind] + (kind === "Employees" ? " password" : "")).split(" ").map((k) => {
+              const check = ["applicable", "thirty"].includes(k),
+                num = numbers.includes(k) || counts.includes(k);
+              const type = check
+                ? "checkbox"
+                : num
+                  ? "number"
+                  : k === "period"
+                    ? "month"
+                    : ["joined", "payDate"].includes(k)
+                      ? "date"
+                      : ["email", "password"].includes(k)
+                        ? k
+                        : "text";
+              const required =
+                !check &&
+                !["remarks", "pan", "uan", "member", "bank", "numberText", "ifsc", "address"].includes(k) &&
+                !(kind === "Employees" && k === "password" && edit) &&
+                !(kind === "Calculate" && num);
+              return (
+                <label key={k}>
+                  {label(k)}
+                  {required ? " *" : ""}
+                  {k === "basis" ? (
+                    <select className="form-select" {...register(k)}>
+                      {["GROSS", "BASIC_DA", "CEILING", "FIXED"].map((v) => (
+                        <option key={v}>{v}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      type={type}
+                      required={required}
+                      className={check ? "form-check-input ms-2" : "form-control"}
+                      min={num ? 0 : undefined}
+                      minLength={k === "password" ? 5 : undefined}
+                      placeholder={
+                        k === "password"
+                          ? edit
+                            ? "Leave blank to keep current"
+                            : "At least 5 characters"
+                          : num
+                            ? "0"
+                            : ""
+                      }
+                      readOnly={edit && (k === "code" || k === "period")}
+                      step={
+                        counts.includes(k)
+                          ? 1
+                          : ["rate", "employer"].includes(k)
+                            ? 0.001
+                            : num
+                              ? 0.01
+                              : undefined
+                      }
+                      {...register(k, num ? { valueAsNumber: true } : {})}
+                    />
+                  )}
+                </label>
+              );
+            })}
+        </form>
+        {error && kind !== "Employees" && (
+          <div role="alert" className="alert alert-danger mt-3">
+            {error}
+          </div>
+        )}
+      </Modal.Body>
+      <Modal.Footer>
+        {error && kind === "Employees" && (
+          <div role="alert" className="text-danger me-auto">
+            {error === "Duplicate or concurrently changed record" && !edit
+              ? "Employee ID or email already in use. Check both and try again."
+              : error}
+          </div>
+        )}
+        <button className="btn btn-light" onClick={close}>
+          Close
+        </button>
+        {(kind !== "Preview" || row.state !== "DRAFT") && (
+          <button
+            className="btn btn-primary"
+            type="submit"
+            form="editor"
+            disabled={isSubmitting || (kind === "Import" && !file)}
+          >
+            {isSubmitting ? (
+              <Spinner size="sm" />
+            ) : kind === "Preview" ? (
+              "Download PDF"
+            ) : kind === "Import" ? (
+              preview ? (
+                "Confirm import"
+              ) : (
+                "Preview file"
+              )
+            ) : kind === "Confirm" ? (
+              "Confirm"
+            ) : ["Batch", "Calculate"].includes(kind) ? (
+              "Calculate"
+            ) : (
+              "Save changes"
+            )}
+          </button>
+        )}
+      </Modal.Footer>
+    </Modal>
+  );
+}

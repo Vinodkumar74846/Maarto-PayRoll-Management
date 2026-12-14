@@ -1,0 +1,40 @@
+spring:
+  jackson:
+    deserialization:
+      accept-float-as-int: false
+  profiles:
+    default: prod
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    properties.hibernate.default_batch_fetch_size: 64
+    hibernate.ddl-auto: validate
+  servlet.multipart:
+    max-file-size: 3MB
+    max-request-size: 4MB
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USER:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail.smtp.starttls.required: true
+      mail.smtp.auth: true
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+app:
+  key: ${JWT_SECRET}
+  origin: ${APP_ORIGIN}
+  font: ${PDF_FONT:/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf}
+server.error.include-message: never
+---
+spring.config.activate.on-profile: dev
+spring.datasource.url: ${DB_URL:jdbc:postgresql://localhost:5432/maarto}
+app.origin: ${APP_ORIGIN:http://localhost:5173}
+---
+spring.config.activate.on-profile: prod
+springdoc.api-docs.enabled: false
+springdoc.swagger-ui.enabled: false
