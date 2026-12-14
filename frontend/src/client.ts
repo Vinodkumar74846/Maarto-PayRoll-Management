@@ -1,6 +1,11 @@
 import axios from "axios";
 export type Session = { role: "ADMIN" | "EMPLOYEE"; access: string; refresh: string };
 export const api = axios.create({ baseURL: "/api/v1" });
+function checkSiteAccess(data: unknown) {
+  if (typeof data === "string" && data.includes("app.netlify.com") && data.includes("edge-access")) {
+    throw Error("Netlify requires site access. Open the published site in a new browser tab and complete Netlify sign-in before signing in to Maarto.");
+  }
+}
 export async function checkLoginService() {
   try {
     const { data } = await axios.get("/api/health", { timeout: 30000, params: { t: Date.now() } });
@@ -22,6 +27,7 @@ api.interceptors.response.use(
   (r) => {
     if (["/auth/login", "/auth/refresh"].includes(r.config.url ?? "")) {
       const s = r.data;
+      checkSiteAccess(s);
       if (!["ADMIN", "EMPLOYEE"].includes(s?.role) ||
           typeof s.access !== "string" || !s.access ||
           typeof s.refresh !== "string" || !s.refresh) {
@@ -32,6 +38,7 @@ api.interceptors.response.use(
   },
   async (error) => {
     const c = error.config;
+    if (c?.url === "/auth/login") checkSiteAccess(error.response?.data);
     if (session && error.response?.status === 401 && !c.retry && !c.url.startsWith("/auth")) {
       c.retry = true;
       const previous = session;
@@ -63,6 +70,8 @@ api.interceptors.response.use(
         if (status === 504) throw error;
         throw Error(`Sign-in service unavailable (HTTP ${status}). Try again in a minute.`);
       }
+      if (status === 401 && typeof data === "string" && /<html\b/i.test(data))
+        throw Error("The hosting service requires access (HTTP 401). Open the published site and check your site access.");
       if (status === 401) throw Error("Email or password was not accepted.");
       if (!status) {
         if (!navigator.onLine) throw Error("You are offline. Reconnect before signing in.");

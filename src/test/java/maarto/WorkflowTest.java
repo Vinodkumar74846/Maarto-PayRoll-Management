@@ -61,6 +61,12 @@ class WorkflowTest {
 
   @Test
   void deploymentHealthWithoutSmtp() throws Exception {
+    mvc.perform(get("/api/health"))
+      .andExpect(status().isOk())
+      .andExpect(content().json("{\"status\":\"UP\"}", true));
+    mvc.perform(get("/api/v1/admin/employees")).andExpect(status().isUnauthorized());
+    mvc.perform(post("/api/v1/auth/login").contentType("application/json").content("{}"))
+      .andExpect(status().isBadRequest());
     mvc.perform(get("/actuator/health"))
       .andExpect(status().isOk())
       .andExpect(jsonPath("$.status").value("UP"));
