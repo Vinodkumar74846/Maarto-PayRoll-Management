@@ -3,14 +3,23 @@ setlocal
 cd /d "%~dp0"
 if exist ".tools\jdk25\jdk-25.0.2\bin\javac.exe" (
   set "JAVA_HOME=%CD%\.tools\jdk25\jdk-25.0.2"
-  set "JAVA25=1"
 )
-if not defined JAVA_HOME for /f "delims=" %%i in ('java -version 2^>^&1 ^| findstr /r "25\."') do set "JAVA25=1"
-if defined JAVA_HOME if not defined JAVA25 set "JAVA25=1"
-if not defined JAVA25 (
+if defined JAVA_HOME (
+  if not exist "%JAVA_HOME%\bin\java.exe" (
+    echo JAVA_HOME does not point to a JDK with java.exe.
+    exit /b 1
+  )
+  set "JAVA_EXE=%JAVA_HOME%\bin\java.exe"
+) else (
+  set "JAVA_EXE=java"
+)
+for /f tokens^=2^ delims^=^" %%v in ('"%JAVA_EXE%" -version 2^>^&1') do if not defined JAVA_VERSION set "JAVA_VERSION=%%v"
+for /f "tokens=1 delims=." %%v in ("%JAVA_VERSION%") do set "JAVA_MAJOR=%%v"
+if not "%JAVA_MAJOR%"=="25" (
   echo Java 25 is required. Install JDK 25 or set JAVA_HOME to a JDK 25 installation.
   exit /b 1
 )
+if defined JAVA_HOME set "PATH=%JAVA_HOME%\bin;%PATH%"
 if exist ".tools\apache-maven-3.9.11\bin\mvn.cmd" set "PATH=%CD%\.tools\apache-maven-3.9.11\bin;%PATH%"
 if exist ".tools\repo" set "MAVEN_OPTS=%MAVEN_OPTS% -Dmaven.repo.local=.tools/repo"
 set "SPRING_PROFILES_ACTIVE=dev"
