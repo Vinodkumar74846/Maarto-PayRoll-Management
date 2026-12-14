@@ -28,7 +28,9 @@ import org.springframework.web.server.ResponseStatusException;
 public class Application {
 
   public static void main(String[] args) {
-    SpringApplication.run(Application.class, args);
+    var app = new SpringApplication(Application.class);
+    app.addInitializers(context -> ProductionSettings.configure(context.getEnvironment()));
+    app.run(args);
   }
 
   @Bean

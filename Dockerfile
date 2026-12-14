@@ -22,10 +22,9 @@ ENV PDF_FONT=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
 WORKDIR /opt/maarto
 
 COPY --from=build /build/target/payroll-1.0.jar app.jar
-COPY docker-entrypoint.sh .
 
 USER 10001
 
 EXPOSE 10000
 
-ENTRYPOINT ["/bin/sh","/opt/maarto/docker-entrypoint.sh"]
+ENTRYPOINT ["java","-jar","/opt/maarto/app.jar"]

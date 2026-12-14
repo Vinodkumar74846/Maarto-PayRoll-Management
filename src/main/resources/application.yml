@@ -5,9 +5,9 @@ spring:
   profiles:
     default: prod
   datasource:
-    url: ${DB_URL}
-    username: ${DB_USER}
-    password: ${DB_PASSWORD}
+    url: ${DB_URL:}
+    username: ${DB_USER:}
+    password: ${DB_PASSWORD:}
   jpa:
     open-in-view: false
     properties.hibernate.default_batch_fetch_size: 64
@@ -35,6 +35,8 @@ app:
     subject: ${VAPID_SUBJECT:mailto:admin@maarto.com}
 server.error.include-message: never
 server.port: ${PORT:8080}
+# SMTP is optional. Keep PostgreSQL in the deployment health check.
+management.health.mail.enabled: ${MAIL_HEALTH_ENABLED:false}
 ---
 spring.config.activate.on-profile: dev
 spring.datasource.url: ${DB_URL:jdbc:postgresql://localhost:5432/maarto}

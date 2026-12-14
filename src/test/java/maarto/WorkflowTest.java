@@ -60,6 +60,13 @@ class WorkflowTest {
   }
 
   @Test
+  void deploymentHealthWithoutSmtp() throws Exception {
+    mvc.perform(get("/actuator/health"))
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.status").value("UP"));
+  }
+
+  @Test
   void lifecycle() throws Exception {
     String root = "/api/v1/admin/",
       user = "/api/v1/employee/",

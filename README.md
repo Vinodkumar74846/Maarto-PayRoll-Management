@@ -27,6 +27,17 @@ Connect this repository to Netlify using the root netlify.toml. Set BACKEND_URL 
 
 ## Render free-tier demo
 
+### Check the active deployment
+
+1. Compare Netlify's BACKEND_URL with the public HTTPS address of the Render service you are inspecting. Two services with similar names can have different environment settings. Verify the deployed commit and use the Dockerfile's default start command.
+2. Use one PostgreSQL connection source. The Blueprint supplies DATABASE_URL, DB_USER and DB_PASSWORD from the same database. For a manually created service, use the internal PostgreSQL URL as DATABASE_URL. A URL containing credentials can supply both values. Explicit DB_USER and DB_PASSWORD take priority over embedded credentials. Do not paste connection URLs into build logs or frontend settings.
+3. Check for stale overrides. SPRING_DATASOURCE_URL takes priority over DB_URL, which takes priority over DATABASE_URL. Production accepts postgresql://, postgres:// and jdbc:postgresql:// URLs. Keep credentials out of query parameters. Use the same database as the existing deployment to preserve accounts and payroll records.
+4. Set SPRING_PROFILES_ACTIVE=prod, APP_ORIGIN to the published frontend origin, and keep the existing JWT_SECRET (at least 32 characters). Supply ADMIN_EMAIL and ADMIN_PASSWORD for initial admin creation. Changing these values does not reset an existing account. Production does not create demo employees.
+5. After deployment, open /actuator/health on the Render service, then /api/health on the published Netlify site. Both should return JSON with status UP. If Netlify returns a login redirect, authenticate to the protected site before checking its API. If Render is healthy but Netlify fails, check BACKEND_URL and rebuild the Netlify site.
+6. Sign in using an existing production account. If a deployment fails, check the first startup exception for the latest instance. Share only redacted errors.
+
+Database health remains part of the deployment check. SMTP is optional and email delivery needs separate verification. Set MAIL_HEALTH_ENABLED=true if SMTP availability should also determine deployment health.
+
 The root `render.yaml` deploys the Java API and PostgreSQL on Render. Netlify hosts the frontend. Check that APP_ORIGIN in the Blueprint matches your published Netlify URL. For a new Blueprint, select this repository and main branch and supply the admin email and password. For an existing Blueprint, sync the updated main branch. Check that maarto-backend is live and /actuator/health returns UP before rebuilding Netlify.
 
 This Blueprint intentionally selects Render's free plans for a temporary demo. Free web services can sleep, and free PostgreSQL databases expire after a limited period. Do not use this deployment for real payroll data; use paid persistent services and database backups for production.
