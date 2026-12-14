@@ -19,6 +19,18 @@ Employee browsers can optionally enable push notifications for newly published p
 
 For production, terminate TLS at a trusted HTTPS reverse proxy in front of the Compose frontend's loopback port. Set `APP_ORIGIN` to the exact public HTTPS origin (scheme, hostname and optional port, no trailing slash), keep the backend and database private, and allow secure-context service workers/notifications through the proxy. The `.env` VAPID private key and the existing database/JWT secrets must be injected through a protected secret store.
 
+## Netlify frontend
+
+Deploy the Java API and PostgreSQL first. If using the Render Blueprint below, copy the public URL of maarto-backend. Set the backend APP_ORIGIN to the exact Netlify site origin without a trailing slash and redeploy the backend. Use that same site address for login.
+
+Connect this repository to Netlify using the root netlify.toml. Set BACKEND_URL in the Netlify build environment to the Java service HTTPS origin without /api. Rebuild and deploy. For a manual upload, set BACKEND_URL locally, run `npm run build:netlify --prefix frontend` and upload frontend/dist including _redirects. Keep database credentials, JWT and admin secrets on the backend only.
+
+## Render free-tier demo
+
+The root `render.yaml` defines a Render Blueprint with the Java 25 API, Nginx frontend and PostgreSQL database. In Render, choose **New → Blueprint**, select this GitHub repository and the `main` branch, then deploy the Blueprint. Enter an admin email and password when prompted; Render generates the JWT secret and wires the database and frontend URL automatically. Open the frontend service's public URL after both web services become healthy.
+
+This Blueprint intentionally selects Render's free plans for a temporary demo. Free web services can sleep, and free PostgreSQL databases expire after a limited period. Do not use this deployment for real payroll data; use paid persistent services and database backups for production.
+
 ## Run directly
 
 For a temporary Windows backend demo, run ` .\run-demo.cmd` from the project root or use VS Code's **Run Code** on any Java file. The script prefers the local JDK 25 and Maven under `.tools` when present, otherwise it falls back to installed Java/Maven. It runs on loopback with an in-memory H2 database. Stopping it with Ctrl+C discards demo changes.
@@ -34,6 +46,16 @@ $env:JWT_SECRET = [guid]::NewGuid().ToString() + [guid]::NewGuid().ToString()
 $env:PDF_FONT = "C:/Windows/Fonts/arial.ttf"
 mvn spring-boot:run
 ```
+
+On this repository's Windows setup, the project-bundled Java 25 and Maven can be used without installing Maven globally:
+
+```powershell
+$env:JAVA_HOME = (Resolve-Path ".tools\jdk25\jdk-25.0.2").Path
+$env:PATH = "$env:JAVA_HOME\bin;$PWD\.tools\apache-maven-3.9.11\bin;$env:PATH"
+& "$PWD\.tools\apache-maven-3.9.11\bin\mvn.cmd" -B -e clean package
+```
+
+Local Docker builds require Docker Desktop to be running. Render builds the Docker images remotely, so Docker Desktop is not needed to deploy from the connected Git repository.
 
 On Linux the default PDF font is /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf. Install fonts-dejavu-core or set PDF_FONT to a licensed embeddable TrueType font containing U+20B9. In another terminal run `npm ci --prefix frontend` then `npm run dev --prefix frontend`. Use [localhost:5173](http://localhost:5173). Vite proxies the API to port 8080. If you change origins also change APP_ORIGIN.
 

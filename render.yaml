@@ -1,0 +1,62 @@
+services:
+  - type: web
+    name: maarto-backend
+    runtime: docker
+    region: oregon
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: PORT
+        value: 10000
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      - key: DATABASE_URL
+        fromDatabase:
+          name: maarto-db
+          property: connectionString
+      - key: DB_USER
+        fromDatabase:
+          name: maarto-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: maarto-db
+          property: password
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: APP_ORIGIN
+        fromService:
+          type: web
+          name: maarto-frontend
+          envVarKey: RENDER_EXTERNAL_URL
+
+  - type: web
+    name: maarto-frontend
+    runtime: docker
+    region: oregon
+    plan: free
+    rootDir: frontend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    envVars:
+      - key: PORT
+        value: 10000
+      - key: BACKEND_HOSTPORT
+        fromService:
+          type: web
+          name: maarto-backend
+          property: hostport
+
+databases:
+  - name: maarto-db
+    region: oregon
+    plan: free
+    databaseName: maarto
+    user: maarto
+    ipAllowList: []

@@ -5,5 +5,6 @@ RUN npm ci
 COPY . .
 RUN npm run build
 FROM nginx:stable-alpine
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+ENV NGINX_ENVSUBST_FILTER="^(PORT|BACKEND_HOSTPORT)$"
+COPY nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /web/dist /usr/share/nginx/html

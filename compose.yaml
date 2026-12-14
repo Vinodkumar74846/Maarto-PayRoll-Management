@@ -39,6 +39,9 @@ services:
     build: ./frontend
     restart: unless-stopped
     depends_on: [backend]
+    environment:
+      PORT: 80
+      BACKEND_HOSTPORT: backend:8080
     ports:
       - "127.0.0.1:${WEB_PORT:-8088}:80"
 volumes:

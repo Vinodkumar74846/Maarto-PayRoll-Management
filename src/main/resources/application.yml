@@ -34,6 +34,7 @@ app:
     vapid-private-key: ${VAPID_PRIVATE_KEY:}
     subject: ${VAPID_SUBJECT:mailto:admin@maarto.com}
 server.error.include-message: never
+server.port: ${PORT:8080}
 ---
 spring.config.activate.on-profile: dev
 spring.datasource.url: ${DB_URL:jdbc:postgresql://localhost:5432/maarto}
