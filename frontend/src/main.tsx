@@ -3,7 +3,8 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { Toast, Spinner } from "react-bootstrap";
-import { api, setSession, logout, type Session } from "./client";
+import { api, checkLoginService, setSession, logout, type Session } from "./client";
+import { isAxiosError } from "axios";
 import { PwaControls, PwaUpdateNotice } from "./Pwa";
 import Workspace from "./Workspace";
 import "bootstrap/dist/css/bootstrap.min.css";
@@ -40,7 +41,10 @@ function Login({ enter }: { enter: (s: Session) => void }) {
     tell("");
     try {
       if (mode === "login") {
-        const { data } = await api.post("/auth/login", values);
+        const { data } = await api.post<Session>("/auth/login", {
+          email: values.email.trim(),
+          password: values.password,
+        }, { timeout: 90000 });
         setSession(data);
         enter(data);
       } else {
@@ -55,7 +59,14 @@ function Login({ enter }: { enter: (s: Session) => void }) {
         change("login");
       }
     } catch (e) {
-      tell((e as Error).message);
+      if (mode === "login" && isAxiosError(e) && e.response?.status === 504) {
+        tell("Sign-in timed out (HTTP 504). Checking if the server is ready…");
+        tell(await checkLoginService()
+          ? "The server is responding again. Please sign in again."
+          : "Sign-in timed out (HTTP 504). Ask your administrator to check the backend and Netlify connection.");
+      } else {
+        tell((e as Error).message);
+      }
     }
   });
   return (
@@ -113,7 +124,7 @@ function Login({ enter }: { enter: (s: Session) => void }) {
                 className="form-control"
                 required
                 type="email"
-                autoComplete="off"
+                autoComplete="username"
                 placeholder="you@company.com"
                 {...register("email")}
               />
@@ -129,7 +140,7 @@ function Login({ enter }: { enter: (s: Session) => void }) {
                   className="form-control pe-5"
                   type={visible ? "text" : "password"}
                   placeholder="Enter your password"
-                  autoComplete="new-password"
+                  autoComplete={mode === "login" ? "current-password" : "new-password"}
                   {...register("password")}
                 />
                 <button

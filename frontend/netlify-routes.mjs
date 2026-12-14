@@ -8,7 +8,8 @@ if (!backend || backend.protocol !== "https:" || backend.href !== backend.origin
 
 await writeFile(
   new URL("./dist/_redirects", import.meta.url),
-  `/api/*  ${backend.origin}/api/:splat  200!
+  `/api/health  ${backend.origin}/actuator/health  200!
+/api/*  ${backend.origin}/api/:splat  200!
 /*  /index.html  200
 `,
 );
