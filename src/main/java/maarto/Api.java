@@ -52,17 +52,7 @@ class Reports {
     if (type.equals("attendance")) {
       var page = directory.attendance(query, false, export);
       total = page.total();
-      for (var a : page.items()) {
-        var row = base(a);
-        row.put("scheduled", a.scheduled());
-        row.put("present", a.present());
-        row.put("paid", a.paid());
-        row.put("unpaid", a.unpaid());
-        row.put("halves", a.halves());
-        row.put("loss", a.loss());
-        row.put("sundays", a.sundays());
-        result.add(row);
-      }
+      result.addAll(page.items().stream().map(this::attendanceRow).toList());
     } else {
       require(List.of("payroll", "pf", "sunday-payments").contains(type), "Invalid report");
       var page = directory.payroll(query, false, false, export);
@@ -101,7 +91,14 @@ class Reports {
   }
 
   byte[] csv(String type, Query query) {
-    var data = rows(type, query, true).items();
+    return csv(rows(type, query, true).items());
+  }
+
+  byte[] employeeAttendanceCsv(Query query) {
+    return csv(directory.attendance(query, true, true).items().stream().map(this::attendanceRow).toList());
+  }
+
+  private byte[] csv(List<Map<String, Object>> data) {
     require(!data.isEmpty(), "No rows to export");
     var output = new StringWriter();
     try (var csv = new CSVPrinter(output, CSVFormat.DEFAULT)) {
@@ -118,6 +115,18 @@ class Reports {
       throw new IllegalStateException(e);
     }
     return output.toString().getBytes(StandardCharsets.UTF_8);
+  }
+
+  private Map<String, Object> attendanceRow(Attendance a) {
+    var row = base(a);
+    row.put("scheduled", a.scheduled());
+    row.put("present", a.present());
+    row.put("paid", a.paid());
+    row.put("unpaid", a.unpaid());
+    row.put("halves", a.halves());
+    row.put("loss", a.loss());
+    row.put("sundays", a.sundays());
+    return row;
   }
 }
 
@@ -308,17 +317,14 @@ class EmployeeApi {
   private final Office office;
 
   private final DirectoryService directory;
+  private final Reports reports;
 
-  EmployeeApi(
-    DirectoryService directory,
-    PayrollService payroll,
-    AttendanceService attendance,
-    Office office
-  ) {
+  EmployeeApi(DirectoryService directory, PayrollService payroll, AttendanceService attendance, Office office, Reports reports) {
     this.payroll = payroll;
     this.attendance = attendance;
     this.directory = directory;
     this.office = office;
+    this.reports = reports;
   }
 
   @GetMapping("/profile")
@@ -329,6 +335,11 @@ class EmployeeApi {
   @GetMapping("/attendance")
   PageView<Attendance> attendance(@ParameterObject Query q) {
     return directory.attendance(q, true, false);
+  }
+
+  @GetMapping("/attendance/export")
+  ResponseEntity<byte[]> attendanceExport(@ParameterObject Query q) {
+    return Download.file("attendance.csv", "text/csv", reports.employeeAttendanceCsv(q));
   }
 
   @GetMapping({ "/salary", "/salary/history", "/payslips" })

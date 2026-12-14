@@ -86,7 +86,7 @@ class Security {
     });
     var cors = new CorsConfiguration();
     cors.setAllowedOrigins(List.of(origin));
-    cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "OPTIONS"));
+    cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
     cors.setAllowedHeaders(List.of("Authorization", "Content-Type"));
     org.springframework.security.web.AuthenticationEntryPoint denied = (req, res, ex) -> {
       res.setStatus(401);

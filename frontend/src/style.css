@@ -358,6 +358,29 @@ header button {
 .role i {
   font-size: 23px;
 }
+.pwa-action {
+  padding: 8px 10px;
+}
+.connectivity {
+  color: #a84213;
+  font-size: 12px;
+  font-weight: 600;
+}
+.mobile-nav {
+  display: none;
+}
+.pwa-controls {
+  position: fixed;
+  z-index: 30;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pwa-controls:empty {
+  display: none;
+}
 .content {
   padding: 32px 3vw;
   max-width: 1650px;
@@ -761,12 +784,63 @@ footer button {
     gap: 0;
   }
   header {
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     font-size: 13px;
     gap: 8px;
   }
+  header > strong {
+    flex: 1;
+  }
+  .connectivity {
+    flex-basis: 100%;
+    order: 2;
+  }
+  .pwa-action {
+    font-size: 11px;
+    padding: 7px 8px;
+  }
+  .pwa-controls {
+    right: 10px;
+    bottom: calc(78px + env(safe-area-inset-bottom));
+  }
   .content {
-    padding: 22px 14px;
+    padding: 22px 14px calc(90px + env(safe-area-inset-bottom));
+  }
+  .mobile-nav {
+    position: fixed;
+    z-index: 10;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: 7px 8px calc(7px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: #fff;
+    box-shadow: 0 -4px 16px #153f330b;
+  }
+  .mobile-nav a {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 4px 2px;
+    color: var(--muted);
+    font-size: 10px;
+    line-height: 1.2;
+    text-align: center;
+  }
+  .mobile-nav a i {
+    font-size: 18px;
+  }
+  .mobile-nav a.active {
+    color: #c84408;
+  }
+  .leave-note {
+    margin-bottom: 16px;
+    padding: 14px;
+    font-size: 13px;
   }
   .stats {
     gap: 10px;

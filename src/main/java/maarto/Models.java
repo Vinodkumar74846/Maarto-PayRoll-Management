@@ -73,6 +73,23 @@ class Token extends Row {
 }
 
 @Entity
+@Table(name = "push_subscriptions")
+class PushSubscription extends Row {
+
+  @ManyToOne
+  Account account;
+
+  @Column(length = 2048, nullable = false, unique = true)
+  String endpoint;
+
+  @Column(length = 200, nullable = false)
+  String p256dh;
+
+  @Column(length = 100, nullable = false)
+  String auth;
+}
+
+@Entity
 @Table(name = "departments")
 class Department extends Row {
 
@@ -251,6 +268,14 @@ interface Accounts extends JpaRepository<Account, Long> {
 interface Tokens extends JpaRepository<Token, Long> {
   Optional<Token> findByDigestAndPurpose(String digest, String purpose);
   void deleteByAccount(Account account);
+}
+
+interface PushSubscriptions extends JpaRepository<PushSubscription, Long> {
+  Optional<PushSubscription> findByEndpoint(String endpoint);
+  Optional<PushSubscription> findByAccountIdAndEndpoint(long accountId, String endpoint);
+  List<PushSubscription> findByAccountId(long accountId);
+  long countByAccountId(long accountId);
+  void deleteByAccountIdAndEndpoint(long accountId, String endpoint);
 }
 
 interface Staff extends JpaRepository<Employee, Long> {

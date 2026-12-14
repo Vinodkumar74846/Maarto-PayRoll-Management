@@ -121,6 +121,8 @@ function EmployeeOverview({
   const months: Row[] = summary.months || [];
   const attendanceCount = months.filter((month) => month.attendance).length;
   const payslipCount = months.filter((month) => month.payroll).length;
+  const paidLeaveDays = months.reduce((total, month) => total + (month.attendance?.paid || 0), 0);
+  const unpaidLeaveDays = months.reduce((total, month) => total + (month.attendance?.unpaid || 0), 0);
   const monthName = (period: string) =>
     new Date(period + "-01T12:00:00").toLocaleDateString(undefined, {
       month: "long",
@@ -145,6 +147,8 @@ function EmployeeOverview({
         {[
           ["calendar-check", "Attendance months", `${attendanceCount} of 3`],
           ["file-earmark-check", "Published payslips", `${payslipCount} of 3`],
+          ["calendar2-check", "Paid leave days", paidLeaveDays],
+          ["calendar2-x", "Unpaid leave days", unpaidLeaveDays],
           ["person-check", "PF deduction", employee.applicable ? "Enabled" : "Not applied"],
           ["calendar2-week", "Date joined", employee.joined],
         ].map(([icon, title, value]) => (
@@ -258,7 +262,7 @@ export default function Workspace({
   const base = admin ? "/admin" : "/employee",
     overview = page === "Overview",
     staff = page === "Employees",
-    attendance = page === "Attendance",
+    attendance = page === "Attendance" || page === "Leave",
     reports = page === "Reports",
     settings = page === "Settings",
     profile = page === "Profile",
@@ -288,6 +292,8 @@ export default function Workspace({
       ? "reports/" + type
       : page === "Salary"
         ? "salary/history"
+        : page === "Leave"
+          ? "attendance"
         : page.toLowerCase();
   const params = {
     period: staff || settings || profile ? undefined : month,
@@ -340,7 +346,9 @@ export default function Workspace({
     : staff
       ? ["person", "department", "designation", "gross", "state"]
       : attendance
-        ? ["person", "period", "scheduled", "present", "paid", "unpaid", "halves", "sundays", "loss"]
+        ? page === "Leave"
+          ? ["person", "period", "scheduled", "present", "paid", "unpaid", "halves"]
+          : ["person", "period", "scheduled", "present", "paid", "unpaid", "halves", "sundays", "loss"]
         : ["person", "period", "gross", "deducted", "net", "state"];
   const showMonth = !staff && !settings && !profile && !(overview && !admin);
   const canFilter = staff || page === "Payroll" || (slips && admin);
@@ -459,6 +467,20 @@ export default function Workspace({
               </button>
             </>
           )}
+          {attendance && !admin && (
+            <button
+              className="btn btn-primary"
+              onClick={() =>
+                saveFile(
+                  "/attendance/export",
+                  "Attendance-" + (month || "all") + ".csv",
+                  month ? { period: month } : {},
+                )
+              }
+            >
+              <i className="bi bi-download" /> Download report
+            </button>
+          )}
           {reports && (
             <button
               className="btn btn-primary"
@@ -502,6 +524,12 @@ export default function Workspace({
         <EmployeeOverview summary={summary} notify={notify} />
       ) : (
         <>
+          {page === "Leave" && (
+            <div className="panel leave-note">
+              This view summarizes paid and unpaid leave recorded in your monthly attendance. Leave balances
+              and leave requests are not managed in this payroll system.
+            </div>
+          )}
           {overview && admin && summary && <Dashboard summary={summary} />}
           {!admin && page === "Salary" && employeeProfile && (
             <CurrentSalary employee={employeeProfile.data} />

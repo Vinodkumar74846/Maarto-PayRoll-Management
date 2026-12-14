@@ -4,6 +4,7 @@ import { BrowserRouter, NavLink, useLocation, useNavigate } from "react-router-d
 import { useForm } from "react-hook-form";
 import { Toast, Spinner } from "react-bootstrap";
 import { api, setSession, logout, type Session } from "./client";
+import { PwaControls, PwaUpdateNotice } from "./Pwa";
 import Workspace from "./Workspace";
 import "bootstrap/dist/css/bootstrap.min.css";
 import "bootstrap-icons/font/bootstrap-icons.css";
@@ -185,6 +186,7 @@ const icons: Record<string, string> = {
   Overview: "grid",
   Employees: "people",
   Attendance: "calendar2-check",
+  Leave: "calendar2-week",
   Payroll: "wallet2",
   Payslips: "file-earmark-text",
   Reports: "bar-chart",
@@ -198,55 +200,69 @@ function App() {
     [notice, notify] = useState("");
   const navigate = useNavigate(),
     path = useLocation().pathname.slice(1);
-  if (!session)
-    return (
-      <Login
-        enter={(s) => {
-          enter(s);
-          navigate("/");
-        }}
-      />
-    );
-  const admin = session.role === "ADMIN";
-  const pages = admin
-    ? ["Overview", "Employees", "Attendance", "Payroll", "Payslips", "Reports", "Settings"]
-    : ["Overview", "Attendance", "Salary", "Payslips", "Profile"];
+  const admin = session?.role === "ADMIN";
+  const pages = session
+    ? admin
+      ? ["Overview", "Employees", "Attendance", "Payroll", "Payslips", "Reports", "Settings"]
+      : ["Overview", "Attendance", "Leave", "Salary", "Payslips", "Profile"]
+    : [];
   const page = pages.find((x) => x.toLowerCase() === path) || "Overview";
   return (
-    <div className={"shell " + (collapsed ? "fold" : "")}>
-      <aside>
-        <Brand />
-        <small>WORKSPACE</small>
-        {pages.map((p) => (
-          <NavLink
-            key={p}
-            title={p}
-            to={p === "Overview" ? "/" : "/" + p.toLowerCase()}
-            onClick={() => {
-              if (innerWidth < 800) toggle(false);
-            }}
-          >
-            <i className={"bi bi-" + icons[p]} />
-            <span>{p}</span>
-          </NavLink>
-        ))}
-        <button onClick={logout} title="Sign out">
-          <i className="bi bi-box-arrow-left" />
-          <span>Sign out</span>
-        </button>
-      </aside>
-      <div className="work">
-        <header>
-          <button aria-label="Toggle navigation" onClick={() => toggle(!collapsed)}>
-            <i className="bi bi-list" />
-          </button>
-          <strong>Maarto Payroll Management</strong>
-          <span className="role">
-            <i className="bi bi-person-circle" /> {admin ? "Administrator" : "Employee"}
-          </span>
-        </header>
-        <Workspace key={page} page={page} admin={admin} notify={notify} />
-      </div>
+    <>
+      {session ? (
+        <div className={"shell " + (collapsed ? "fold" : "")}>
+          <aside>
+            <Brand />
+            <small>WORKSPACE</small>
+            {pages.map((p) => (
+              <NavLink
+                key={p}
+                title={p}
+                to={p === "Overview" ? "/" : "/" + p.toLowerCase()}
+                onClick={() => {
+                  if (innerWidth < 800) toggle(false);
+                }}
+              >
+                <i className={"bi bi-" + icons[p]} />
+                <span>{p}</span>
+              </NavLink>
+            ))}
+            <button onClick={logout} title="Sign out">
+              <i className="bi bi-box-arrow-left" />
+              <span>Sign out</span>
+            </button>
+          </aside>
+          <div className="work">
+            <header>
+              <button aria-label="Toggle navigation" onClick={() => toggle(!collapsed)}>
+                <i className="bi bi-list" />
+              </button>
+              <strong>Maarto Payroll Management</strong>
+              <span className="role">
+                <i className="bi bi-person-circle" /> {admin ? "Administrator" : "Employee"}
+              </span>
+            </header>
+            <Workspace key={page} page={page} admin={admin} notify={notify} />
+            <nav className="mobile-nav" aria-label="Primary navigation">
+              {pages.slice(0, 5).map((p) => (
+                <NavLink key={p} to={p === "Overview" ? "/" : "/" + p.toLowerCase()}>
+                  <i className={"bi bi-" + icons[p]} />
+                  <span>{p}</span>
+                </NavLink>
+              ))}
+            </nav>
+          </div>
+        </div>
+      ) : (
+        <Login
+          enter={(s) => {
+            enter(s);
+            navigate("/");
+          }}
+        />
+      )}
+      <PwaControls employee={session?.role === "EMPLOYEE"} notify={notify} />
+      <PwaUpdateNotice notify={notify} />
       <Toast
         className="position-fixed bottom-0 end-0 m-3"
         show={!!notice}
@@ -256,7 +272,7 @@ function App() {
       >
         <Toast.Body>{notice}</Toast.Body>
       </Toast>
-    </div>
+    </>
   );
 }
 createRoot(document.getElementById("root")!).render(

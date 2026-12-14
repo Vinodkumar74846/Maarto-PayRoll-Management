@@ -6,22 +6,28 @@
     "build": "tsc && vite build"
   },
   "dependencies": {
-    "react": "latest",
-    "react-dom": "latest",
-    "react-router-dom": "latest",
+    "@fontsource/inter": "latest",
+    "@fontsource/montserrat": "latest",
     "axios": "latest",
-    "react-hook-form": "latest",
-    "react-bootstrap": "latest",
     "bootstrap": "~5.3.8",
     "bootstrap-icons": "latest",
-    "recharts": "latest",
-    "@fontsource/inter": "latest",
-    "@fontsource/montserrat": "latest"
+    "react": "latest",
+    "react-bootstrap": "latest",
+    "react-dom": "latest",
+    "react-hook-form": "latest",
+    "react-router-dom": "latest",
+    "recharts": "latest"
   },
   "devDependencies": {
     "@types/react": "latest",
     "@types/react-dom": "latest",
     "typescript": "~5.9.3",
-    "vite": "^7.3.1"
+    "vite": "^7.3.1",
+    "vite-plugin-pwa": "2.0.0",
+    "workbox-window": "7.4.1"
+  },
+  "overrides": {
+    "glob": "14.0.6",
+    "minimatch": "11.0.13"
   }
 }

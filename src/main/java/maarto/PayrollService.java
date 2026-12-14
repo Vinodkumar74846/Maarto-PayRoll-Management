@@ -11,6 +11,7 @@ import java.math.*;
 import java.time.*;
 import java.util.*;
 import java.util.zip.*;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.http.*;
 import org.springframework.stereotype.*;
@@ -43,6 +44,7 @@ class PayrollService {
   private final PayslipPdf pdf;
   private final Earnings earnings;
   private final Deductions deductions;
+  private final ApplicationEventPublisher events;
 
   PayrollService(
     Payroll payroll,
@@ -53,7 +55,8 @@ class PayrollService {
     Slips slips,
     PayslipPdf pdf,
     Earnings earnings,
-    Deductions deductions
+    Deductions deductions,
+    ApplicationEventPublisher events
   ) {
     this.payroll = payroll;
     this.months = months;
@@ -65,6 +68,7 @@ class PayrollService {
     this.pdf = pdf;
     this.earnings = earnings;
     this.deductions = deductions;
+    this.events = events;
   }
 
   private Result result(Pay pay) {
@@ -135,6 +139,7 @@ class PayrollService {
       case "publish" -> {
         require(p.state.equals("APPROVED"), "Approval required");
         p.state = "PUBLISHED";
+        events.publishEvent(new PayslipPublished(p.monthly.employee.account.id));
       }
       case "mark-paid" -> {
         require(p.state.equals("PUBLISHED"), "Publication required");

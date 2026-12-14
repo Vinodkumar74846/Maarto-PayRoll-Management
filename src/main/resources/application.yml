@@ -29,6 +29,10 @@ app:
   key: ${JWT_SECRET}
   origin: ${APP_ORIGIN}
   font: ${PDF_FONT:/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf}
+  push:
+    vapid-public-key: ${VAPID_PUBLIC_KEY:}
+    vapid-private-key: ${VAPID_PRIVATE_KEY:}
+    subject: ${VAPID_SUBJECT:mailto:admin@maarto.com}
 server.error.include-message: never
 ---
 spring.config.activate.on-profile: dev

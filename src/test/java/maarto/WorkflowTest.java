@@ -67,6 +67,11 @@ class WorkflowTest {
     String admin = login("admin"),
       employee = login("emp01@maarto.com");
     mvc.perform(get(root + "employees").header(auth, employee)).andExpect(status().isForbidden());
+    mvc
+      .perform(get("/api/v1/employee/notifications").header(auth, employee))
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.supported").value(false))
+      .andExpect(jsonPath("$.subscribed").value(false));
     String employee2 = login("emp02@maarto.com");
     mvc
       .perform(get(user + "profile").header(auth, employee2))
@@ -107,6 +112,18 @@ class WorkflowTest {
       )
       .andExpect(status().isOk())
       .andReturn();
+    mvc
+      .perform(
+        get("/api/v1/employee/attendance/export")
+          .param("period", "2024-06")
+          .header(auth, employee)
+      )
+      .andExpect(status().isOk())
+      .andExpect(content().contentType("text/csv"))
+      .andExpect(content().string(org.hamcrest.Matchers.containsString("Jai")));
+    mvc
+      .perform(get("/api/v1/employee/attendance/export").header(auth, admin))
+      .andExpect(status().isForbidden());
     String input =
       "{\"attendanceId\":" +
       json.readTree(saved.getResponse().getContentAsString()).get("id") +
