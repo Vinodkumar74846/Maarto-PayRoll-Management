@@ -1,19 +1,28 @@
 /// <reference lib="webworker" />
 
 import { clientsClaim } from "workbox-core";
-import { createHandlerBoundToURL, precacheAndRoute } from "workbox-precaching";
+import { matchPrecache, precacheAndRoute } from "workbox-precaching";
 import { NavigationRoute, registerRoute } from "workbox-routing";
 
 declare let self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: Array<{ revision: string | null; url: string }>;
 };
 
-precacheAndRoute(self.__WB_MANIFEST);
+// Register before precaching so even "/" and "/index.html" try the current release.
 registerRoute(
-  new NavigationRoute(createHandlerBoundToURL("/index.html"), {
-    denylist: [/^\/api\//],
+  new NavigationRoute(async ({ request }) => {
+    try {
+      return await fetch(request, { cache: "no-store" });
+    } catch {
+      return (await matchPrecache("/index.html")) ?? Response.error();
+    }
+  }, {
+    allowlist: [/^\/(?:index\.html|overview|employees|attendance|leave|payroll|payslips|reports|settings|salary|profile)?(?:\?|$)/],
   }),
 );
+precacheAndRoute(self.__WB_MANIFEST);
+// Replace a stale worker without reloading open tabs or interrupting payroll edits.
+void self.skipWaiting();
 clientsClaim();
 
 self.addEventListener("message", (event: ExtendableMessageEvent) => {
