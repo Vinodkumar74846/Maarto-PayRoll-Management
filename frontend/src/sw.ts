@@ -9,7 +9,7 @@ declare let self: ServiceWorkerGlobalScope & {
 };
 
 // A sleeping host may serve its own loading page with a successful HTTP status.
-// Prefer fresh application HTML, but never wait for a cold start on a repeat visit.
+// Only the public app shell is precached. API responses always need the server.
 async function currentShell(request: Request) {
   try {
     const response = await fetch(request, { cache: "no-store" });
@@ -27,8 +27,8 @@ registerRoute(
     event.waitUntil(fresh.then(() => undefined));
     const cached = await matchPrecache("/index.html");
     if (!cached) return (await fresh) ?? Response.error();
-    const deadline = new Promise<undefined>((resolve) => setTimeout(resolve, 350));
-    return (await Promise.race([fresh, deadline])) ?? cached;
+    // The worker updates its versioned HTML and assets together in the background.
+    return cached;
   }, {
     allowlist: [/^\/(?:index\.html|overview|employees|attendance|leave|payroll|payslips|reports|settings|salary|profile|help|support-tickets)?(?:\?|$)/],
   }),

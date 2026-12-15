@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, NavLink, useLocation } from "react-router-dom";
 import { useForm } from "react-hook-form";
@@ -29,7 +29,7 @@ function Brand() {
   );
 }
 
-function Login({ enter }: { enter: (s: Session) => void }) {
+function Login({ enter, manual }: { enter: (s: Session) => void; manual: () => void }) {
   const {
     register,
     handleSubmit,
@@ -110,7 +110,7 @@ function Login({ enter }: { enter: (s: Session) => void }) {
         </div>
       </section>
       <main>
-        <form onSubmit={submit} autoComplete="off">
+        <form onSubmit={submit} onSubmitCapture={manual} onInput={manual} autoComplete="off">
           <Brand />
           <div className="kicker">ACCOUNT ACCESS</div>
           <h1>
@@ -165,6 +165,7 @@ function Login({ enter }: { enter: (s: Session) => void }) {
               className="link float-end"
               type="button"
               onClick={() => {
+                manual();
                 change("forgot");
                 tell("");
               }}
@@ -225,28 +226,21 @@ function App() {
     [notice, notify] = useState("");
   const path = useLocation().pathname.slice(1);
   const admin = session?.role === "ADMIN";
-  const [restoring, setRestoring] = useState(shouldRestore);
+  const recovery = useRef<AbortController | null>(null);
   useEffect(() => {
-    if (!restoring) return;
+    if (!shouldRestore) return;
     const controller = new AbortController();
+    recovery.current = controller;
     const { signal } = controller;
-    const timer = window.setTimeout(() => {
-      controller.abort();
-      setRestoring(false);
-      notify("The server is slow to respond. Sign in below or refresh to reconnect.");
-    }, 15000);
     restore(signal).then((saved) => {
-      if (!signal.aborted) enter(saved);
-    }).catch((error) => {
-      if (!signal.aborted) notify(error.message || "Unable to reconnect. Please sign in.");
+      if (saved && !signal.aborted) enter(saved);
+    }).catch(() => {
+      if (!signal.aborted) notify("Could not reconnect. Please sign in.");
     }).finally(() => {
-      if (!signal.aborted) setRestoring(false);
+      recovery.current = null;
     });
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [restoring]);
+    return () => controller.abort();
+  }, []);
   const [pending, setPending] = useState(0);
   const supportPage = admin ? "Support Tickets" : "Help";
   useEffect(() => {
@@ -274,15 +268,7 @@ function App() {
   const page = pages.find((x) => slug(x) === path) || "Overview";
   return (
     <>
-      {restoring ? (
-        <main className="vh-100 d-flex flex-column align-items-center justify-content-center p-4 text-center">
-          <h1 className="h4" role="status">Opening Maarto…</h1>
-          <p>Reconnecting to your account. The server may be waking up.</p>
-          <button type="button" className="btn btn-primary" onClick={() => setRestoring(false)}>
-            Sign in instead
-          </button>
-        </main>
-      ) : session ? (
+      {session ? (
         <div className={"shell " + (collapsed ? "fold" : "")}>
           <aside>
             <Brand />
@@ -335,7 +321,7 @@ function App() {
           </div>
         </div>
       ) : (
-        <Login enter={enter} />
+        <Login enter={enter} manual={() => recovery.current?.abort()} />
       )}
       <PwaControls employee={session?.role === "EMPLOYEE"} notify={notify} />
       <PwaUpdateNotice notify={notify} />
