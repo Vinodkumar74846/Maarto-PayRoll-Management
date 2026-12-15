@@ -17,7 +17,7 @@ registerRoute(
       return (await matchPrecache("/index.html")) ?? Response.error();
     }
   }, {
-    allowlist: [/^\/(?:index\.html|overview|employees|attendance|leave|payroll|payslips|reports|settings|salary|profile)?(?:\?|$)/],
+    allowlist: [/^\/(?:index\.html|overview|employees|attendance|leave|payroll|payslips|reports|settings|salary|profile|help|support-tickets)?(?:\?|$)/],
   }),
 );
 precacheAndRoute(self.__WB_MANIFEST);

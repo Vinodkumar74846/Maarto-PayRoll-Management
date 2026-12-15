@@ -19,6 +19,14 @@ Employee browsers can optionally enable push notifications for newly published p
 
 For production, terminate TLS at a trusted HTTPS reverse proxy in front of the Compose frontend's loopback port. Set `APP_ORIGIN` to the exact public HTTPS origin (scheme, hostname and optional port, no trailing slash), keep the backend and database private, and allow secure-context service workers/notifications through the proxy. The `.env` VAPID private key and the existing database/JWT secrets must be injected through a protected secret store.
 
+## Employee help and support tickets
+
+Employees can use Help → Raise ticket for attendance, salary, payslip, leave or other questions. Include the relevant month and dates. Keep passwords and bank details out of messages. Only the employee who raised a ticket and administrators can read it.
+
+Administrators can search Support Tickets by employee name, ID, subject, ticket number or month. Send reply marks an open ticket in progress. Resolve ticket requires a note and closes the conversation. The employee can read the resolution in Help. Correct payroll or attendance separately when needed. Tickets do not change financial records.
+
+Visible ticket lists refresh every 20 seconds and on window focus. Refresh checks immediately. The admin badge counts open and in-progress tickets. The ticket history is stored in PostgreSQL.
+
 ## Single-service Render deployment
 
 The root Dockerfile builds React and embeds the application shell, icons, manifest, service worker and assets in the Spring Boot JAR. Browser calls to /api/v1 use the same origin. No separate frontend service or proxy is required on Render. The local Vite and Compose development workflows remain available.

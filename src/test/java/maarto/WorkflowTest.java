@@ -83,6 +83,45 @@ class WorkflowTest {
   }
 
   @Test
+  void ticketPrivacyAndResolution() throws Exception {
+    String admin = login("admin"), owner = login("emp01@maarto.com"), other = login("emp02@maarto.com");
+    String mine = "/api/v1/employee/tickets", inbox = "/api/v1/admin/tickets", auth = "Authorization";
+    String input = """
+      {"category":"Attendance","subject":"Missing half day","period":"2026-11","body":"Please review Nov 4."}
+      """;
+    mvc.perform(post(mine).header(auth, owner).contentType("application/json").content(input.replace("2026-11","2026-15")))
+      .andExpect(status().isBadRequest());
+    var created = mvc.perform(post(mine).header(auth, owner).contentType("application/json").content(input))
+      .andExpect(status().isCreated()).andExpect(jsonPath("$.ticket.state").value("OPEN"))
+      .andExpect(jsonPath("$.ticket.code").value("EMP001")).andReturn();
+    String path = "/" + json.readTree(created.getResponse().getContentAsString()).path("ticket").path("id").asLong();
+    mvc.perform(get(inbox + "/count").header(auth, admin)).andExpect(content().string("1"));
+    mvc.perform(get(inbox).header(auth, admin)).andExpect(jsonPath("$[0].person").value("Jai"));
+    mvc.perform(get(mine).header(auth, other)).andExpect(jsonPath("$.length()").value(0));
+    mvc.perform(get(mine + path).header(auth, other)).andExpect(status().isNotFound());
+    String response = "{\"version\":0,\"body\":\"Reviewing attendance\"}";
+    mvc.perform(post(mine + path + "/reply").header(auth, other).contentType("application/json").content(response))
+      .andExpect(status().isNotFound());
+    mvc.perform(post(inbox + path + "/resolve").header(auth, owner).contentType("application/json").content(response))
+      .andExpect(status().isForbidden());
+    mvc.perform(post(inbox + path + "/reply").header(auth, admin).contentType("application/json").content(response))
+      .andExpect(status().isOk()).andExpect(jsonPath("$.ticket.state").value("IN_PROGRESS"));
+    mvc.perform(post(mine + path + "/reply").header(auth, owner).contentType("application/json").content(response))
+      .andExpect(status().isConflict());
+    mvc.perform(post(mine + path + "/reply").header(auth, owner).contentType("application/json")
+        .content("{\"version\":1,\"body\":\"Thank you\"}")).andExpect(status().isOk());
+    mvc.perform(post(inbox + path + "/resolve").header(auth, admin).contentType("application/json")
+        .content("{\"version\":2,\"body\":\"Attendance verified\"}"))
+      .andExpect(status().isOk()).andExpect(jsonPath("$.ticket.state").value("RESOLVED"));
+    mvc.perform(get(inbox + "/count").header(auth, admin)).andExpect(content().string("0"));
+    mvc.perform(get(mine + path).header(auth, owner))
+      .andExpect(jsonPath("$.messages[3].resolution").value(true))
+      .andExpect(jsonPath("$.messages[3].body").value("Attendance verified"));
+    mvc.perform(post(mine + path + "/reply").header(auth, owner).contentType("application/json")
+        .content("{\"version\":3,\"body\":\"test\"}")).andExpect(status().isConflict());
+  }
+
+  @Test
   void lifecycle() throws Exception {
     String root = "/api/v1/admin/",
       user = "/api/v1/employee/",

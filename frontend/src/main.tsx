@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
@@ -7,6 +7,8 @@ import { api, checkLoginService, setSession, logout, type Session } from "./clie
 import { isAxiosError } from "axios";
 import { PwaControls, PwaUpdateNotice } from "./Pwa";
 import Workspace from "./Workspace";
+import Support from "./Support";
+import "./support.css";
 import "bootstrap/dist/css/bootstrap.min.css";
 import "bootstrap-icons/font/bootstrap-icons.css";
 import "@fontsource/inter/400.css";
@@ -204,7 +206,10 @@ const icons: Record<string, string> = {
   Settings: "sliders",
   Salary: "wallet2",
   Profile: "person",
+  Help: "question-circle",
+  "Support Tickets": "inbox",
 };
+const slug = (name: string) => name.toLowerCase().replaceAll(" ", "-");
 function App() {
   const [session, enter] = useState<Session | null>(null),
     [collapsed, toggle] = useState(false),
@@ -212,12 +217,31 @@ function App() {
   const navigate = useNavigate(),
     path = useLocation().pathname.slice(1);
   const admin = session?.role === "ADMIN";
+  const [pending, setPending] = useState(0);
+  const supportPage = admin ? "Support Tickets" : "Help";
+  useEffect(() => {
+    if (!admin) return;
+    let active = true;
+    const update = () => {
+      if (!document.hidden) api.get<number>("/admin/tickets/count")
+        .then(({ data }) => { if (active) setPending(data); })
+        .catch(() => {});
+    };
+    update();
+    const timer = window.setInterval(update, 30000);
+    window.addEventListener("focus", update);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", update);
+    };
+  }, [admin]);
   const pages = session
     ? admin
-      ? ["Overview", "Employees", "Attendance", "Payroll", "Payslips", "Reports", "Settings"]
-      : ["Overview", "Attendance", "Leave", "Salary", "Payslips", "Profile"]
+      ? ["Overview", "Employees", "Attendance", "Payroll", "Payslips", "Reports", supportPage, "Settings"]
+      : ["Overview", "Attendance", "Leave", "Salary", "Payslips", supportPage, "Profile"]
     : [];
-  const page = pages.find((x) => x.toLowerCase() === path) || "Overview";
+  const page = pages.find((x) => slug(x) === path) || "Overview";
   return (
     <>
       {session ? (
@@ -229,13 +253,14 @@ function App() {
               <NavLink
                 key={p}
                 title={p}
-                to={p === "Overview" ? "/" : "/" + p.toLowerCase()}
+                to={p === "Overview" ? "/" : "/" + slug(p)}
                 onClick={() => {
                   if (innerWidth < 800) toggle(false);
                 }}
               >
                 <i className={"bi bi-" + icons[p]} />
                 <span>{p}</span>
+                {admin && p === supportPage && pending > 0 && <span className="ticket-count">{pending}</span>}
               </NavLink>
             ))}
             <button onClick={logout} title="Sign out">
@@ -249,11 +274,18 @@ function App() {
                 <i className="bi bi-list" />
               </button>
               <strong>Maarto Payroll Management</strong>
+              <NavLink className="support-link" to={"/" + slug(supportPage)} title={supportPage}
+                onClick={() => { if (innerWidth < 800) toggle(false); }}>
+                <i className={"bi bi-" + icons[supportPage]} /> {admin ? "Tickets" : "Help"}
+                {admin && pending > 0 && <span className="ticket-count">{pending}</span>}
+              </NavLink>
               <span className="role">
                 <i className="bi bi-person-circle" /> {admin ? "Administrator" : "Employee"}
               </span>
             </header>
-            <Workspace key={page} page={page} admin={admin} notify={notify} />
+            {page === supportPage
+              ? <Support admin={admin} notify={notify} setPending={setPending} />
+              : <Workspace key={page} page={page} admin={admin} notify={notify} />}
             <nav className="mobile-nav" aria-label="Primary navigation">
               {pages.slice(0, 5).map((p) => (
                 <NavLink key={p} to={p === "Overview" ? "/" : "/" + p.toLowerCase()}>
