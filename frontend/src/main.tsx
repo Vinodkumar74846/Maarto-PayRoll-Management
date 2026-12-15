@@ -227,10 +227,26 @@ function App() {
   const admin = session?.role === "ADMIN";
   const [restoring, setRestoring] = useState(shouldRestore);
   useEffect(() => {
-    if (!shouldRestore) return;
-    restore().then(enter).catch(() => notify("Could not reconnect. Refresh to retry or sign in below."))
-      .finally(() => setRestoring(false));
-  }, []);
+    if (!restoring) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timer = window.setTimeout(() => {
+      controller.abort();
+      setRestoring(false);
+      notify("The server is slow to respond. Sign in below or refresh to reconnect.");
+    }, 15000);
+    restore(signal).then((saved) => {
+      if (!signal.aborted) enter(saved);
+    }).catch((error) => {
+      if (!signal.aborted) notify(error.message || "Unable to reconnect. Please sign in.");
+    }).finally(() => {
+      if (!signal.aborted) setRestoring(false);
+    });
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [restoring]);
   const [pending, setPending] = useState(0);
   const supportPage = admin ? "Support Tickets" : "Help";
   useEffect(() => {
@@ -259,8 +275,12 @@ function App() {
   return (
     <>
       {restoring ? (
-        <main className="vh-100 d-flex align-items-center justify-content-center" role="status">
-          Opening Maarto…
+        <main className="vh-100 d-flex flex-column align-items-center justify-content-center p-4 text-center">
+          <h1 className="h4" role="status">Opening Maarto…</h1>
+          <p>Reconnecting to your account. The server may be waking up.</p>
+          <button type="button" className="btn btn-primary" onClick={() => setRestoring(false)}>
+            Sign in instead
+          </button>
         </main>
       ) : session ? (
         <div className={"shell " + (collapsed ? "fold" : "")}>

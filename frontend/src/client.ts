@@ -13,8 +13,24 @@ let session: Session | null = null;
 let rotating: Promise<void> | undefined;
 const marker = "maarto.signin";
 const options = { headers: { "X-Maarto": "1" }, timeout: 90000 };
-async function exclusive<T>(work: () => Promise<T>): Promise<T> {
-  return navigator.locks ? await navigator.locks.request(marker, work) : await work();
+async function exclusive<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!navigator.locks) return work();
+  const queue = new AbortController();
+  const cancel = () => queue.abort();
+  const timer = window.setTimeout(cancel, 8000);
+  signal?.addEventListener("abort", cancel);
+  try {
+    return await navigator.locks.request(marker, { signal: queue.signal }, () => {
+      window.clearTimeout(timer);
+      return work();
+    });
+  } catch (error) {
+    if (queue.signal.aborted) throw Error("Another Maarto tab is busy. Close it and try again.");
+    throw error;
+  } finally {
+    window.clearTimeout(timer);
+    signal?.removeEventListener("abort", cancel);
+  }
 }
 function remembered() {
   try { return localStorage.getItem(marker); } catch { return null; }
@@ -38,18 +54,19 @@ export function signIn(email: string, password: string) {
     return session = data;
   });
 }
-export function restore() {
+export function restore(signal?: AbortSignal) {
   return exclusive(async () => {
     if (remembered() !== current) throw Error("Sign-in changed in another tab.");
     try {
-      const { data } = await api.post<Session>("/auth/browser/refresh", null, options);
+      const { data } = await api.post<Session>("/auth/browser/refresh", null, { ...options, signal });
+      if (signal?.aborted) return null;
       return session = data;
     } catch (e) {
       if (!axios.isAxiosError(e) || e.response?.status !== 401) throw e;
       remember(null);
       return session = null;
     }
-  });
+  }, signal);
 }
 api.interceptors.request.use((c) => {
   if (session && !c.url?.startsWith("/auth")) c.headers.Authorization = "Bearer " + session.access;
