@@ -3,8 +3,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
-    "build:netlify": "npm run build && node netlify-routes.mjs"
+    "build": "tsc && vite build"
   },
   "dependencies": {
     "@fontsource/inter": "latest",

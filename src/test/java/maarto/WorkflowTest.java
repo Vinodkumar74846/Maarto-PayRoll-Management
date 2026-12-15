@@ -60,6 +60,13 @@ class WorkflowTest {
   }
 
   @Test
+  void browserRoutesForwardToTheAppWithoutExposingPayroll() throws Exception {
+    for (String path : WebPages.PATHS)
+      mvc.perform(get(path)).andExpect(forwardedUrl("/index.html"));
+    mvc.perform(get("/api/v1/employee/profile")).andExpect(status().isUnauthorized());
+  }
+
+  @Test
   void deploymentHealthWithoutSmtp() throws Exception {
     mvc.perform(get("/api/health"))
       .andExpect(status().isOk())

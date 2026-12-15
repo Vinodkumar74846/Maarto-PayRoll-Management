@@ -1,11 +1,6 @@
 import axios from "axios";
 export type Session = { role: "ADMIN" | "EMPLOYEE"; access: string; refresh: string };
 export const api = axios.create({ baseURL: "/api/v1" });
-function checkSiteAccess(data: unknown) {
-  if (typeof data === "string" && data.includes("app.netlify.com") && data.includes("edge-access")) {
-    throw Error("Netlify requires site access. Open the published site in a new browser tab and complete Netlify sign-in before signing in to Maarto.");
-  }
-}
 export async function checkLoginService() {
   try {
     const { data } = await axios.get("/api/health", { timeout: 30000, params: { t: Date.now() } });
@@ -27,7 +22,6 @@ api.interceptors.response.use(
   (r) => {
     if (["/auth/login", "/auth/refresh"].includes(r.config.url ?? "")) {
       const s = r.data;
-      checkSiteAccess(s);
       if (!["ADMIN", "EMPLOYEE"].includes(s?.role) ||
           typeof s.access !== "string" || !s.access ||
           typeof s.refresh !== "string" || !s.refresh) {
@@ -38,7 +32,6 @@ api.interceptors.response.use(
   },
   async (error) => {
     const c = error.config;
-    if (c?.url === "/auth/login") checkSiteAccess(error.response?.data);
     if (session && error.response?.status === 401 && !c.retry && !c.url.startsWith("/auth")) {
       c.retry = true;
       const previous = session;
@@ -62,7 +55,7 @@ api.interceptors.response.use(
     const { status, data } = error.response ?? {};
     if (c?.url === "/auth/login") {
       if (status === 404 || status === 405)
-        throw Error(`Sign-in is unavailable on this site (HTTP ${status}). Check the Netlify API route.`);
+        throw Error(`Sign-in is unavailable on this site (HTTP ${status}). Check the application deployment.`);
       if (status === 403 && String(data).includes("Invalid CORS"))
         throw Error("This site address is blocked. Open the published payroll site or ask your administrator to check APP_ORIGIN.");
       if (status === 429) throw Error("Too many sign-in attempts. Please wait before trying again.");

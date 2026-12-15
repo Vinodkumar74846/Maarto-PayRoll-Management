@@ -1,4 +1,12 @@
-# Stage 1: Build the application
+FROM node:22-alpine AS ui
+WORKDIR /ui
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/index.html frontend/tsconfig.json frontend/vite.config.ts ./
+COPY frontend/public public
+COPY frontend/src src
+RUN npm run build
+
 FROM maven:3.9-eclipse-temurin-25 AS build
 
 WORKDIR /build
@@ -9,10 +17,10 @@ ENV PDF_FONT=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
 
 COPY pom.xml .
 COPY src src
+COPY --from=ui /ui/dist/ src/main/resources/static/
 
 RUN mvn -B package
 
-# Stage 2: Run the application
 FROM eclipse-temurin:25-jre
 
 RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core && rm -rf /var/lib/apt/lists/*

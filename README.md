@@ -19,26 +19,18 @@ Employee browsers can optionally enable push notifications for newly published p
 
 For production, terminate TLS at a trusted HTTPS reverse proxy in front of the Compose frontend's loopback port. Set `APP_ORIGIN` to the exact public HTTPS origin (scheme, hostname and optional port, no trailing slash), keep the backend and database private, and allow secure-context service workers/notifications through the proxy. The `.env` VAPID private key and the existing database/JWT secrets must be injected through a protected secret store.
 
-## Netlify frontend
+## Single-service Render deployment
 
-Deploy the Java API and PostgreSQL first. If using the Render Blueprint below, copy the public URL of maarto-backend. Set the backend APP_ORIGIN to the exact Netlify site origin without a trailing slash and redeploy the backend. Use that same site address for login.
+The root Dockerfile builds React and embeds the application shell, icons, manifest, service worker and assets in the Spring Boot JAR. Browser calls to /api/v1 use the same origin. No separate frontend service or proxy is required on Render. The local Vite and Compose development workflows remain available.
 
-Connect this repository to Netlify using the root netlify.toml. Set BACKEND_URL in the Netlify build environment to the Java service HTTPS origin without /api. Rebuild and deploy. For a manual upload, set BACKEND_URL locally, run `npm run build:netlify --prefix frontend` and upload frontend/dist including _redirects. Keep database credentials, JWT and admin secrets on the backend only.
-
-## Render free-tier demo
-
-### Check the active deployment
-
-1. Compare Netlify's BACKEND_URL with the public HTTPS address of the Render service you are inspecting. Two services with similar names can have different environment settings. Verify the deployed commit and use the Dockerfile's default start command.
-2. Use one PostgreSQL connection source. The Blueprint supplies DATABASE_URL, DB_USER and DB_PASSWORD from the same database. For a manually created service, use the internal PostgreSQL URL as DATABASE_URL. A URL containing credentials can supply both values. Explicit DB_USER and DB_PASSWORD take priority over embedded credentials. Do not paste connection URLs into build logs or frontend settings.
-3. Check for stale overrides. SPRING_DATASOURCE_URL takes priority over DB_URL, which takes priority over DATABASE_URL. Production accepts postgresql://, postgres:// and jdbc:postgresql:// URLs. Keep credentials out of query parameters. Use the same database as the existing deployment to preserve accounts and payroll records.
-4. Set SPRING_PROFILES_ACTIVE=prod, APP_ORIGIN to the published frontend origin, and keep the existing JWT_SECRET (at least 32 characters). Supply ADMIN_EMAIL and ADMIN_PASSWORD for initial admin creation. Changing these values does not reset an existing account. Production does not create demo employees.
-5. After deployment, open /actuator/health on the Render service, then /api/health on the published Netlify site. Both should return JSON with status UP. If Netlify returns a login redirect, authenticate to the protected site before checking its API. If Render is healthy but Netlify fails, check BACKEND_URL and rebuild the Netlify site.
-6. Sign in using an existing production account. If a deployment fails, check the first startup exception for the latest instance. Share only redacted errors.
+1. Keep the existing maarto-backend service and database. Deploy main with the root Dockerfile and default start command. For a new deployment use render.yaml. Use the public HTTPS URL shown on the Render web service as the app address.
+2. Render supplies RENDER_EXTERNAL_URL. Production uses this address for CORS and password reset links even if a previous APP_ORIGIN remains. Outside Render set APP_ORIGIN to the exact frontend origin without a trailing slash.
+3. Use one PostgreSQL connection source. The Blueprint supplies DATABASE_URL, DB_USER and DB_PASSWORD from the same database. For a manually created service, use the internal PostgreSQL URL as DATABASE_URL. A URL containing credentials can supply both values. Explicit DB_USER and DB_PASSWORD take priority over embedded credentials. Do not paste connection URLs into build logs or frontend settings.
+4. Check for stale overrides. SPRING_DATASOURCE_URL takes priority over DB_URL, which takes priority over DATABASE_URL. Production accepts postgresql://, postgres:// and jdbc:postgresql:// URLs. Keep credentials out of query parameters. Use the same database as the existing deployment to preserve accounts and payroll records.
+5. Set SPRING_PROFILES_ACTIVE=prod and keep the existing JWT_SECRET (at least 32 characters). Supply ADMIN_EMAIL and ADMIN_PASSWORD for initial admin creation. Changing these values does not reset an existing account. Production does not create demo employees.
+6. Check /actuator/health and /api/health for status UP, open / and reload /payslips. Sign in with an existing production account. Update bookmarks and install the PWA from the new address. Old browser sessions and push permissions do not transfer between origins.
 
 Database health remains part of the deployment check. SMTP is optional and email delivery needs separate verification. Set MAIL_HEALTH_ENABLED=true if SMTP availability should also determine deployment health.
-
-The root `render.yaml` deploys the Java API and PostgreSQL on Render. Netlify hosts the frontend. Check that APP_ORIGIN in the Blueprint matches your published Netlify URL. For a new Blueprint, select this repository and main branch and supply the admin email and password. For an existing Blueprint, sync the updated main branch. Check that maarto-backend is live and /actuator/health returns UP before rebuilding Netlify.
 
 This Blueprint intentionally selects Render's free plans for a temporary demo. Free web services can sleep, and free PostgreSQL databases expire after a limited period. Do not use this deployment for real payroll data; use paid persistent services and database backups for production.
 

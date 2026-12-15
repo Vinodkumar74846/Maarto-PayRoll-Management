@@ -99,7 +99,9 @@ class Security {
       .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
       .authorizeHttpRequests(r ->
         r
+          .requestMatchers(WebPages.PATHS).permitAll()
           .requestMatchers(
+            "/index.html", "/assets/**", "/icons/**", "/manifest.webmanifest", "/sw.js",
             "/api/v1/auth/**",
             "/actuator/health",
             "/api/health",

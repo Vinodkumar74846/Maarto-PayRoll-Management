@@ -25,6 +25,14 @@ class ProductionSettingsTest {
   }
 
   @Test
+  void renderUsesItsOwnAddressEvenWithAnOldFrontendSetting() {
+    var env = production().withProperty("DATABASE_URL", "postgresql://a:b@db/pay")
+      .withProperty("RENDER_EXTERNAL_URL", "https://pay.example.org");
+    ProductionSettings.configure(env);
+    assertEquals("https://pay.example.org", env.getProperty("app.origin"));
+  }
+
+  @Test
   void preservesJdbcAndExplicitCredentials() {
     var env = production().withProperty("DB_URL", "jdbc:postgresql://db/pay")
       .withProperty("DB_USER", "admin").withProperty("DB_PASSWORD", "test");

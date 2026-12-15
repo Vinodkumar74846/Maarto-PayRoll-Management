@@ -29,7 +29,8 @@ final class ProductionSettings {
     if (blank(user) || blank(password))
       throw new IllegalStateException("Set DB_USER and DB_PASSWORD or supply credentials in DATABASE_URL.");
 
-    String origin = env.getProperty("APP_ORIGIN");
+    String origin = env.getProperty("RENDER_EXTERNAL_URL");
+    if (blank(origin)) origin = env.getProperty("APP_ORIGIN");
     URI site = parse(origin, "APP_ORIGIN");
     if (!("https".equals(site.getScheme()) || "http".equals(site.getScheme())) ||
         site.getUserInfo() != null || site.getQuery() != null || !site.getPath().isEmpty())
@@ -40,7 +41,8 @@ final class ProductionSettings {
 
     String jdbc = "jdbc:postgresql://" + db.getHost() + (db.getPort() < 0 ? "" : ":" + db.getPort())
       + db.getRawPath() + (db.getRawQuery() == null ? "" : "?" + db.getRawQuery());
-    env.getPropertySources().addFirst(new MapPropertySource("validatedDatabase", Map.of(
+    env.getPropertySources().addFirst(new MapPropertySource("validatedProductionSettings", Map.of(
+      "app.origin", origin,
       "spring.datasource.url", jdbc,
       "spring.datasource.username", user,
       "spring.datasource.password", password

@@ -30,8 +30,6 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
-      - key: APP_ORIGIN
-        value: https://maarto-payroll-management.netlify.app
 
 databases:
   - name: maarto-db

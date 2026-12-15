@@ -63,7 +63,7 @@ function Login({ enter }: { enter: (s: Session) => void }) {
         tell("Sign-in timed out (HTTP 504). Checking if the server is ready…");
         tell(await checkLoginService()
           ? "The server is responding again. Please sign in again."
-          : "Sign-in timed out (HTTP 504). Ask your administrator to check the backend and Netlify connection.");
+          : "Sign-in timed out (HTTP 504). Ask your administrator to check the Render service.");
       } else {
         tell((e as Error).message);
       }

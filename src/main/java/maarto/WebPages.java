@@ -1,0 +1,19 @@
+package maarto;
+
+import org.springframework.context.annotation.Configuration;
+import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+
+@Configuration
+class WebPages implements WebMvcConfigurer {
+  // Only browser routes may fall back to the React shell. Never forward API requests.
+  static final String[] PATHS = {
+    "/", "/overview", "/employees", "/attendance", "/leave", "/payroll",
+    "/payslips", "/reports", "/settings", "/salary", "/profile"
+  };
+
+  @Override
+  public void addViewControllers(ViewControllerRegistry registry) {
+    for (String path : PATHS) registry.addViewController(path).setViewName("forward:/index.html");
+  }
+}
