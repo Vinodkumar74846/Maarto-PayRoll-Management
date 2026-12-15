@@ -181,11 +181,14 @@ class AttendanceService {
     if (month == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Attendance not found");
     if (month.version != version)
       throw new ResponseStatusException(HttpStatus.CONFLICT, "Attendance changed. Refresh and review it before deleting.");
-    if (payroll.findByMonthly(month).isPresent())
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "This attendance is linked to payroll and cannot be deleted.");
-    if (db.createQuery("select count(a) from Archive a where a.monthly = :month", Long.class)
-        .setParameter("month", month).getSingleResult() > 0)
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "Archived payroll uses this attendance. Edit the entry instead.");
+    var pay = payroll.findByMonthly(month);
+    if (pay.isPresent())
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "PAID".equals(pay.get().state)
+        ? "Payroll is paid. Attendance is locked."
+        : "In Payroll, reopen this employee's payroll for this month first. Then return to Attendance to edit or delete.");
+    // Keep the original ID, payroll snapshot and any issued PDF for audit.
+    db.createQuery("update Archive a set a.monthly = null where a.monthly = :month")
+      .setParameter("month", month).executeUpdate();
     days.deleteByMonthly(month);
     ledger.log("Deleted attendance " + id + " for " + month.employee.code + " " + month.cycle.period);
     months.delete(month);

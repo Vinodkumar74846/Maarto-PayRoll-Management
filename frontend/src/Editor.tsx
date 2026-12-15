@@ -270,7 +270,8 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
         {deleting && (
           <>
             <p>Delete attendance for <strong>{row.person} ({row.code})</strong> for <strong>{row.period}</strong>?</p>
-            <p>This permanently removes the monthly entry and its daily records. The employee and other months stay unchanged.</p>
+            <p>This permanently removes the monthly entry and its daily records. Archived payslips are kept.</p>
+            <p>For a correction, choose Reopen in Payroll first, then edit attendance or delete and re-enter it. Paid months are locked.</p>
           </>
         )}
         {kind === "Preview" && <Breakdown row={row} />}
@@ -294,7 +295,7 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
             {row.data.person || row.data.employee.person} · {row.data.code || row.data.attendance.period}
             <br />
             {action === "reopen"
-              ? "Archive this record and withdraw the payslip? Recalculate from Attendance."
+              ? "Archive this payroll and withdraw any published payslip? You can then edit or delete attendance. Recalculate payroll after correcting it."
               : action === "mark-paid"
                 ? "Paid records cannot be reopened. Continue?"
                 : "Confirm this action?"}

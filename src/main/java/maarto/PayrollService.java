@@ -25,6 +25,7 @@ class Archive extends Row {
 
   @ManyToOne
   MonthEntry monthly;
+  Long originalMonthlyId;
 
   String snapshot, state;
   byte[] document;
@@ -149,6 +150,7 @@ class PayrollService {
         require(!p.state.equals("PAID"), "Paid records are final");
         var history = new Archive();
         history.monthly = p.monthly;
+        history.originalMonthlyId = p.monthly.id;
         history.snapshot = p.snapshot;
         history.state = p.state;
         slips.findByPay(p).ifPresent(s -> {
