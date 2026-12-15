@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { BrowserRouter, NavLink, useLocation } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { Toast, Spinner } from "react-bootstrap";
-import { api, checkLoginService, setSession, logout, type Session } from "./client";
+import { api, checkLoginService, signIn, restore, shouldRestore, logout, type Session } from "./client";
 import { isAxiosError } from "axios";
 import { PwaControls, PwaUpdateNotice } from "./Pwa";
 import Workspace from "./Workspace";
@@ -52,12 +52,7 @@ function Login({ enter }: { enter: (s: Session) => void }) {
     tell("");
     try {
       if (mode === "login") {
-        const { data } = await api.post<Session>("/auth/login", {
-          email: values.email.trim(),
-          password: values.password,
-        }, { timeout: 90000 });
-        setSession(data);
-        enter(data);
+        enter(await signIn(values.email.trim(), values.password));
       } else {
         if (mode === "forgot") await api.post("/auth/forgot-password", { email: values.email });
         else await api.post("/auth/reset-password", { token, password: values.password });
@@ -228,9 +223,14 @@ function App() {
   const [session, enter] = useState<Session | null>(null),
     [collapsed, toggle] = useState(false),
     [notice, notify] = useState("");
-  const navigate = useNavigate(),
-    path = useLocation().pathname.slice(1);
+  const path = useLocation().pathname.slice(1);
   const admin = session?.role === "ADMIN";
+  const [restoring, setRestoring] = useState(shouldRestore);
+  useEffect(() => {
+    if (!shouldRestore) return;
+    restore().then(enter).catch(() => notify("Could not reconnect. Refresh to retry or sign in below."))
+      .finally(() => setRestoring(false));
+  }, []);
   const [pending, setPending] = useState(0);
   const supportPage = admin ? "Support Tickets" : "Help";
   useEffect(() => {
@@ -258,7 +258,11 @@ function App() {
   const page = pages.find((x) => slug(x) === path) || "Overview";
   return (
     <>
-      {session ? (
+      {restoring ? (
+        <main className="vh-100 d-flex align-items-center justify-content-center" role="status">
+          Opening Maarto…
+        </main>
+      ) : session ? (
         <div className={"shell " + (collapsed ? "fold" : "")}>
           <aside>
             <Brand />
@@ -311,12 +315,7 @@ function App() {
           </div>
         </div>
       ) : (
-        <Login
-          enter={(s) => {
-            enter(s);
-            navigate("/");
-          }}
-        />
+        <Login enter={enter} />
       )}
       <PwaControls employee={session?.role === "EMPLOYEE"} notify={notify} />
       <PwaUpdateNotice notify={notify} />

@@ -290,7 +290,7 @@ class IdentityService {
   }
 
   private ResponseStatusException invalid() {
-    return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid credentials or expired session");
+    return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in required");
   }
 
   @Transactional(noRollbackFor = ResponseStatusException.class)
@@ -298,13 +298,16 @@ class IdentityService {
     var a = accounts.findByEmail(input.email().toLowerCase(Locale.ROOT)).orElse(null);
     long now = Instant.now().getEpochSecond();
     boolean valid = bcrypt.matches(input.password(), a == null ? dummy : a.hash);
-    if (a == null || !a.enabled || a.blocked > now) throw invalid();
+    var rejected = new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid credentials");
+    if (a == null || !a.enabled) throw rejected;
+    if (a.blocked > now) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+      "Too many attempts. Try again in " + ((a.blocked - now + 59) / 60) + " minute(s).");
     if (!valid) {
       if (++a.failures >= 5) {
         a.blocked = now + 900;
         a.failures = 0;
       }
-      throw invalid();
+      throw rejected;
     }
     a.failures = 0;
     ledger.log("Sign in " + a.id);
@@ -376,6 +379,41 @@ class AuthController {
   Session login(@RequestBody @Valid Login input, jakarta.servlet.http.HttpServletRequest r) {
     limit(r.getRemoteAddr());
     return identity.login(input);
+  }
+
+  private static final String COOKIE = "__Host-maarto";
+
+  private ResponseEntity<?> browserSession(Session session) {
+    var cookie = ResponseCookie.from(COOKIE, session == null ? "" : session.refresh())
+      .path("/").secure(true).httpOnly(true).sameSite("Lax")
+      .maxAge(session == null ? 0 : 604800).build();
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+      .header(HttpHeaders.SET_COOKIE, cookie.toString())
+      .body(session == null ? null : Map.of("access", session.access(), "role", session.role()));
+  }
+
+  // Require a non-simple header for cookie-based requests. Cross-origin forms cannot set it.
+  @PostMapping(value = "/browser/login", headers = "X-Maarto=1")
+  ResponseEntity<?> browserLogin(@RequestBody @Valid Login input, jakarta.servlet.http.HttpServletRequest r) {
+    return browserSession(login(input, r));
+  }
+
+  @PostMapping(value = "/browser/refresh", headers = "X-Maarto=1")
+  ResponseEntity<?> browserRefresh(@CookieValue(value = COOKIE, required = false) String token) {
+    if (token == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in required");
+    return browserSession(identity.rotate(new Secret(token, null)));
+  }
+
+  @PostMapping(value = "/browser/logout", headers = "X-Maarto=1")
+  ResponseEntity<?> browserLogout(@CookieValue(value = COOKIE, required = false) String token) {
+    if (token != null) {
+      try {
+        identity.logout(new Secret(token, null));
+      } catch (ResponseStatusException e) {
+        if (e.getStatusCode().value() != 401) throw e;
+      }
+    }
+    return browserSession(null);
   }
 
   @PostMapping("/refresh")

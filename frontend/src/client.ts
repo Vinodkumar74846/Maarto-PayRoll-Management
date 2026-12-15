@@ -1,5 +1,5 @@
 import axios from "axios";
-export type Session = { role: "ADMIN" | "EMPLOYEE"; access: string; refresh: string };
+export type Session = { role: "ADMIN" | "EMPLOYEE"; access: string };
 export const api = axios.create({ baseURL: "/api/v1" });
 export async function checkLoginService() {
   try {
@@ -11,8 +11,45 @@ export async function checkLoginService() {
 }
 let session: Session | null = null;
 let rotating: Promise<void> | undefined;
-export function setSession(s: Session | null) {
-  session = s;
+const marker = "maarto.signin";
+const options = { headers: { "X-Maarto": "1" }, timeout: 90000 };
+async function exclusive<T>(work: () => Promise<T>): Promise<T> {
+  return navigator.locks ? await navigator.locks.request(marker, work) : await work();
+}
+function remembered() {
+  try { return localStorage.getItem(marker); } catch { return null; }
+}
+let current = remembered();
+function remember(value: string | null) {
+  current = value;
+  try {
+    if (value) localStorage.setItem(marker, value);
+    else localStorage.removeItem(marker);
+  } catch { current = null; }
+}
+window.addEventListener("storage", (event) => {
+  if ((event.key === marker || event.key === null) && remembered() !== current) location.reload();
+});
+export const shouldRestore = !!current && !new URLSearchParams(location.hash.slice(1)).has("reset");
+export function signIn(email: string, password: string) {
+  return exclusive(async () => {
+    const { data } = await api.post<Session>("/auth/browser/login", { email, password }, options);
+    remember(String(Date.now()));
+    return session = data;
+  });
+}
+export function restore() {
+  return exclusive(async () => {
+    if (remembered() !== current) throw Error("Sign-in changed in another tab.");
+    try {
+      const { data } = await api.post<Session>("/auth/browser/refresh", null, options);
+      return session = data;
+    } catch (e) {
+      if (!axios.isAxiosError(e) || e.response?.status !== 401) throw e;
+      remember(null);
+      return session = null;
+    }
+  });
 }
 api.interceptors.request.use((c) => {
   if (session && !c.url?.startsWith("/auth")) c.headers.Authorization = "Bearer " + session.access;
@@ -20,11 +57,10 @@ api.interceptors.request.use((c) => {
 });
 api.interceptors.response.use(
   (r) => {
-    if (["/auth/login", "/auth/refresh"].includes(r.config.url ?? "")) {
+    if (["/auth/browser/login", "/auth/browser/refresh"].includes(r.config.url ?? "")) {
       const s = r.data;
       if (!["ADMIN", "EMPLOYEE"].includes(s?.role) ||
-          typeof s.access !== "string" || !s.access ||
-          typeof s.refresh !== "string" || !s.refresh) {
+          typeof s.access !== "string" || !s.access) {
         throw Error("The sign-in service returned an unexpected response. Check the site's API routing.");
       }
     }
@@ -33,16 +69,15 @@ api.interceptors.response.use(
   async (error) => {
     const c = error.config;
     if (session && error.response?.status === 401 && !c.retry && !c.url.startsWith("/auth")) {
+      if (current !== remembered()) throw Error("Sign-in changed in another tab.");
       c.retry = true;
-      const previous = session;
-      rotating ??= api
-        .post("/auth/refresh", { token: session.refresh })
-        .then((r) => {
-          if (session === previous) session = r.data;
-        })
-        .catch((e) => {
-          if (session === previous) location.replace("/");
-          throw e;
+      if (c.headers.Authorization !== "Bearer " + session.access) return api(c);
+      rotating ??= restore()
+        .then((next) => {
+          if (!next) {
+            location.reload();
+            throw Error("Please sign in.");
+          }
         })
         .finally(() => (rotating = undefined));
       await rotating;
@@ -53,19 +88,20 @@ api.interceptors.response.use(
         error.response.data = JSON.parse(await error.response.data.text());
       } catch {}
     const { status, data } = error.response ?? {};
-    if (c?.url === "/auth/login") {
+    if (c?.url === "/auth/browser/refresh" && status === 401) throw error;
+    if (c?.url === "/auth/browser/login") {
       if (status === 404 || status === 405)
         throw Error(`Sign-in is unavailable on this site (HTTP ${status}). Check the application deployment.`);
       if (status === 403 && String(data).includes("Invalid CORS"))
         throw Error("This site address is blocked. Open the published payroll site or ask your administrator to check APP_ORIGIN.");
-      if (status === 429) throw Error("Too many sign-in attempts. Please wait before trying again.");
+      if (status === 429) throw Error(data?.message || "Too many sign-in attempts. Please wait before trying again.");
       if (status >= 500) {
         if (status === 504) throw error;
         throw Error(`Sign-in service unavailable (HTTP ${status}). Try again in a minute.`);
       }
       if (status === 401 && typeof data === "string" && /<html\b/i.test(data))
         throw Error("The hosting service requires access (HTTP 401). Open the published site and check your site access.");
-      if (status === 401) throw Error("Email or password was not accepted.");
+      if (status === 401) throw Error("Invalid credentials");
       if (!status) {
         if (!navigator.onLine) throw Error("You are offline. Reconnect before signing in.");
         if (error.code === "ECONNABORTED" || error.code === "ETIMEDOUT")
@@ -78,8 +114,12 @@ api.interceptors.response.use(
 );
 export async function logout() {
   try {
-    await rotating;
-    if (session) await api.post("/auth/logout", { token: session.refresh });
+    await exclusive(async () => {
+      if (current !== remembered()) return;
+      remember(null);
+      session = null;
+      await api.post("/auth/browser/logout", null, { ...options, timeout: 10000 });
+    });
   } finally {
     session = null;
     location.replace("/");

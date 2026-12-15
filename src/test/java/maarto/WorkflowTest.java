@@ -352,6 +352,23 @@ class WorkflowTest {
     assertTrue(months.existsById(json.readTree(corrected.getResponse().getContentAsString()).get("id").asLong()));
     mvc.perform(delete(deleteFeb + "?version=0").header(auth, admin)).andExpect(status().isNotFound());
     String credentials = "{\"email\":\"emp01@maarto.com\",\"password\":\"Maarto@2026\"}";
+    String browser = "/api/v1/auth/browser/";
+    mvc.perform(post(browser + "login").header("X-Maarto", "1").contentType("application/json")
+      .content(credentials.replace("Maarto@2026", "wrong"))).andExpect(status().isUnauthorized())
+      .andExpect(jsonPath("$.message").value("Invalid credentials"));
+    var cookie = mvc.perform(post(browser + "login").header("X-Maarto", "1").contentType("application/json")
+      .content(credentials)).andExpect(status().isOk()).andExpect(jsonPath("$.refresh").doesNotExist())
+      .andExpect(cookie().secure("__Host-maarto", true)).andExpect(cookie().httpOnly("__Host-maarto", true))
+      .andExpect(cookie().maxAge("__Host-maarto", 604800)).andReturn().getResponse().getCookie("__Host-maarto");
+    var renewed = mvc.perform(post(browser + "refresh").header("X-Maarto", "1").cookie(cookie))
+      .andExpect(status().isOk()).andExpect(jsonPath("$.role").value("EMPLOYEE"))
+      .andReturn().getResponse().getCookie("__Host-maarto");
+    mvc.perform(post(browser + "refresh").header("X-Maarto", "1").cookie(cookie)).andExpect(status().isUnauthorized());
+    mvc.perform(post(browser + "logout").header("X-Maarto", "1").cookie(renewed))
+      .andExpect(status().isOk()).andExpect(cookie().maxAge("__Host-maarto", 0));
+    mvc.perform(post(browser + "refresh").header("X-Maarto", "1").cookie(renewed)).andExpect(status().isUnauthorized());
+    mvc.perform(get(user + "profile").header(auth, employee)).andExpect(status().isUnauthorized());
+    employee = login("emp01@maarto.com");
     var session = mvc
       .perform(post("/api/v1/auth/login").contentType("application/json").content(credentials))
       .andReturn();
