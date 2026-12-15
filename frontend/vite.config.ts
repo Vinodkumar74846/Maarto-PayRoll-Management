@@ -34,18 +34,10 @@ export default defineConfig({
       },
       injectManifest: {
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff,woff2}"],
+        globIgnores: ["assets/Trend-*.js"],
         maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
       },
     }),
   ],
   server: { proxy: { "/api": "http://localhost:8080" } },
-  build: {
-    rollupOptions: {
-      output: {
-        manualChunks(id) {
-          if (/node_modules\/(recharts|d3-|victory-vendor|react-redux|@reduxjs)/.test(id)) return "charts";
-        },
-      },
-    },
-  },
 });

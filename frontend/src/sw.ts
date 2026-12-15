@@ -8,14 +8,27 @@ declare let self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: Array<{ revision: string | null; url: string }>;
 };
 
-// Register before precaching so even "/" and "/index.html" try the current release.
+// A sleeping host may serve its own loading page with a successful HTTP status.
+// Prefer fresh application HTML, but never wait for a cold start on a repeat visit.
+async function currentShell(request: Request) {
+  try {
+    const response = await fetch(request, { cache: "no-store" });
+    if (!response.ok || !response.headers.get("Content-Type")?.includes("text/html")) return;
+    const html = await response.clone().text();
+    if (html.includes('<div id="root"></div>') && html.includes("Maarto Payroll Management")) return response;
+  } catch {
+    // The offline shell remains available when the network is down.
+  }
+}
+
 registerRoute(
-  new NavigationRoute(async ({ request }) => {
-    try {
-      return await fetch(request, { cache: "no-store" });
-    } catch {
-      return (await matchPrecache("/index.html")) ?? Response.error();
-    }
+  new NavigationRoute(async ({ request, event }) => {
+    const fresh = currentShell(request);
+    event.waitUntil(fresh.then(() => undefined));
+    const cached = await matchPrecache("/index.html");
+    if (!cached) return (await fresh) ?? Response.error();
+    const deadline = new Promise<undefined>((resolve) => setTimeout(resolve, 350));
+    return (await Promise.race([fresh, deadline])) ?? cached;
   }, {
     allowlist: [/^\/(?:index\.html|overview|employees|attendance|leave|payroll|payslips|reports|settings|salary|profile|help|support-tickets)?(?:\?|$)/],
   }),

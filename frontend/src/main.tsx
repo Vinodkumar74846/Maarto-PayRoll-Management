@@ -11,10 +11,10 @@ import Support from "./Support";
 import "./support.css";
 import "bootstrap/dist/css/bootstrap.min.css";
 import "bootstrap-icons/font/bootstrap-icons.css";
-import "@fontsource/inter/400.css";
-import "@fontsource/inter/500.css";
-import "@fontsource/inter/600.css";
-import "@fontsource/montserrat/700.css";
+import "@fontsource/inter/latin-400.css";
+import "@fontsource/inter/latin-500.css";
+import "@fontsource/inter/latin-600.css";
+import "@fontsource/montserrat/latin-700.css";
 import "./style.css";
 
 function Brand() {
@@ -36,6 +36,15 @@ function Login({ enter }: { enter: (s: Session) => void }) {
     formState: { isSubmitting },
   } = useForm();
   const token = new URLSearchParams(location.hash.slice(1)).get("reset");
+  const [waiting, setWaiting] = useState(false);
+  useEffect(() => {
+    if (!isSubmitting) {
+      setWaiting(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setWaiting(true), 2500);
+    return () => window.clearTimeout(timer);
+  }, [isSubmitting]);
   const [mode, change] = useState(token ? "reset" : "login"),
     [visible, show] = useState(false),
     [note, tell] = useState("");
@@ -184,6 +193,11 @@ function Login({ enter }: { enter: (s: Session) => void }) {
             <button type="button" className="link mt-3" onClick={() => change("login")}>
               Back to sign in
             </button>
+          )}
+          {waiting && isSubmitting && !note && (
+            <div role="status" className="note">
+              Connecting to Maarto… The server may take a minute to wake up. Keep this page open.
+            </div>
           )}
           {note && (
             <div role="alert" className="note">
