@@ -39,6 +39,9 @@ class WorkflowTest {
   @Autowired
   Months months;
 
+  @Autowired
+  Days days;
+
   String login(String username) throws Exception {
     String email = username.equals("admin")
       ? "Admin@maarto.com"
@@ -216,7 +219,12 @@ class WorkflowTest {
     mvc
       .perform(get(root + "payslips/bulk-download?period=2024-06").header(auth, admin))
       .andExpect(status().isOk());
+    String deleteJune = root + "attendance/" + json.readTree(saved.getResponse().getContentAsString()).get("id") + "?version=0";
+    mvc.perform(delete(deleteJune).header(auth, admin)).andExpect(status().isConflict())
+      .andExpect(jsonPath("$.message").value("This attendance is linked to payroll and cannot be deleted."));
     mvc.perform(post(action + "reopen?version=2").header(auth, admin)).andExpect(status().isOk());
+    mvc.perform(delete(deleteJune).header(auth, admin)).andExpect(status().isConflict())
+      .andExpect(jsonPath("$.message").value("Archived payroll uses this attendance. Edit the entry instead."));
     mvc.perform(get(pdf).header(auth, employee)).andExpect(status().isNotFound());
     var employeeRecord = json.readTree(created.getResponse().getContentAsString());
     var update = json.createObjectNode();
@@ -276,15 +284,25 @@ class WorkflowTest {
       .andReturn();
     assertEquals(1, months.count());
     String digest = json.readTree(preview.getResponse().getContentAsString()).get("digest").asText();
-    mvc
+    var imported = mvc
       .perform(
         multipart(root + "attendance/import/confirm")
           .file(file)
           .param("digest", digest)
           .header(auth, admin)
       )
-      .andExpect(status().isOk());
+      .andExpect(status().isOk()).andReturn();
     assertEquals(2, months.count());
+    var feb = json.readTree(imported.getResponse().getContentAsString()).path("rows").get(0);
+    String deleteFeb = root + "attendance/" + feb.get("id");
+    mvc.perform(delete(deleteFeb + "?version=0").header(auth, employee)).andExpect(status().isForbidden());
+    mvc.perform(delete(deleteFeb + "?version=1").header(auth, admin)).andExpect(status().isConflict());
+    assertEquals(29, days.count());
+    mvc.perform(delete(deleteFeb + "?version=0").header(auth, admin)).andExpect(status().isNoContent());
+    assertEquals(0, days.count());
+    assertEquals(1, months.count());
+    assertTrue(months.existsById(json.readTree(saved.getResponse().getContentAsString()).get("id").asLong()));
+    mvc.perform(delete(deleteFeb + "?version=0").header(auth, admin)).andExpect(status().isNotFound());
     String credentials = "{\"email\":\"emp01@maarto.com\",\"password\":\"Maarto@2026\"}";
     var session = mvc
       .perform(post("/api/v1/auth/login").contentType("application/json").content(credentials))

@@ -222,6 +222,12 @@ class AdminApi {
     return attendance.save(id, x);
   }
 
+  @DeleteMapping("/attendance/{id}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  void deleteAttendance(@PathVariable long id, @RequestParam long version) {
+    attendance.delete(id, version);
+  }
+
   @PostMapping("/attendance/bulk")
   List<Attendance> bulk(@RequestBody @NotEmpty List<@Valid @NotNull Entry> rows) {
     return attendance.bulk(rows);

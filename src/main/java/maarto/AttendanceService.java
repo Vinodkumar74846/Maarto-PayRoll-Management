@@ -175,6 +175,22 @@ class AttendanceService {
     return prepare(id, input, Map.of(), true);
   }
 
+  void delete(long id, long version) {
+    var db = ledger.db();
+    var month = db.find(MonthEntry.class, id, LockModeType.PESSIMISTIC_WRITE);
+    if (month == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Attendance not found");
+    if (month.version != version)
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Attendance changed. Refresh and review it before deleting.");
+    if (payroll.findByMonthly(month).isPresent())
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "This attendance is linked to payroll and cannot be deleted.");
+    if (db.createQuery("select count(a) from Archive a where a.monthly = :month", Long.class)
+        .setParameter("month", month).getSingleResult() > 0)
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Archived payroll uses this attendance. Edit the entry instead.");
+    days.deleteByMonthly(month);
+    ledger.log("Deleted attendance " + id + " for " + month.employee.code + " " + month.cycle.period);
+    months.delete(month);
+  }
+
   List<Attendance> bulk(List<Entry> entries) {
     require(!entries.isEmpty(), "Enter attendance");
     return entries

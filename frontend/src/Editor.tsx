@@ -116,6 +116,7 @@ type Props = { dialog: Row; close: () => void; done: (message: string) => void; 
 export default function Editor({ dialog, close, done, month, base }: Props) {
   const { kind, row = {}, action } = dialog;
   const edit = !!row.id;
+  const deleting = kind === "Delete attendance";
   const [error, fail] = useState(""),
     [employeeSearch, searchEmployees] = useState(""),
     [schedule, setSchedule] = useState<Row>(),
@@ -175,6 +176,11 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
   const submit = handleSubmit(async (values) => {
     fail("");
     try {
+      if (deleting) {
+        await api.delete("/admin/attendance/" + row.id, { params: { version: row.version } });
+        done("Attendance deleted for " + row.code + " · " + row.period);
+        return;
+      }
       if (kind === "Import") {
         if (!file) return;
         const data = new FormData();
@@ -258,9 +264,15 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
       scrollable
     >
       <Modal.Header closeButton>
-        <Modal.Title>{heading}</Modal.Title>
+        <Modal.Title>{deleting ? "Delete attendance?" : heading}</Modal.Title>
       </Modal.Header>
       <Modal.Body>
+        {deleting && (
+          <>
+            <p>Delete attendance for <strong>{row.person} ({row.code})</strong> for <strong>{row.period}</strong>?</p>
+            <p>This permanently removes the monthly entry and its daily records. The employee and other months stay unchanged.</p>
+          </>
+        )}
         {kind === "Preview" && <Breakdown row={row} />}
         {kind === "Employees" && (
           <>
@@ -432,12 +444,12 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
               : error}
           </div>
         )}
-        <button className="btn btn-light" onClick={close}>
-          Close
+        <button className="btn btn-light" disabled={isSubmitting} onClick={close}>
+          {deleting ? "Cancel" : "Close"}
         </button>
         {(kind !== "Preview" || row.state !== "DRAFT") && (
           <button
-            className="btn btn-primary"
+            className={deleting ? "btn btn-danger" : "btn btn-primary"}
             type="submit"
             form="editor"
             disabled={isSubmitting || (kind === "Import" && !file) ||
@@ -445,6 +457,8 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
           >
             {isSubmitting ? (
               <Spinner size="sm" />
+            ) : deleting ? (
+              "Delete attendance"
             ) : kind === "Preview" ? (
               "Download PDF"
             ) : kind === "Import" ? (

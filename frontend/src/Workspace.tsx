@@ -400,6 +400,7 @@ export default function Workspace({
         <>
           <button onClick={() => action("Attendance", r)}>Edit</button>
           <button onClick={() => action("Calculate", r)}>Calculate</button>
+          {admin && <button className="text-danger" onClick={() => action("Delete attendance", r)}>Delete</button>}
         </>
       );
     return (
@@ -738,6 +739,7 @@ export default function Workspace({
           month={month || months}
           close={() => open(undefined)}
           done={(s) => {
+            if (dialog.kind === "Delete attendance" && rows.length === 1 && index > 0) turn(index - 1);
             open(undefined);
             notify(s);
             refresh(revision + 1);
