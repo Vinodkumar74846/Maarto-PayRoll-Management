@@ -190,7 +190,7 @@ function EmployeeOverview({
                         ["Paid leave", attendance.paid],
                         ["Unpaid leave", attendance.unpaid],
                         ["Half days", attendance.halves],
-                        ["Approved Sundays", attendance.sundays],
+                        ["Sundays worked", attendance.sundays],
                       ].map(([label, value]) => (
                         <div key={label}>
                           <span>{label}</span>
@@ -271,6 +271,8 @@ export default function Workspace({
     overview && !admin ? "" : admin ? sessionStorage.getItem("period") || months : "",
   );
   const [type, report] = useState("payroll"),
+    [employeeCode, chooseEmployee] = useState(""),
+    [options, setOptions] = useState<Row[]>([]),
     [search, find] = useState(""),
     [sort, order] = useState(""),
     [state, filter] = useState("");
@@ -296,6 +298,7 @@ export default function Workspace({
           ? "attendance"
         : page.toLowerCase();
   const params = {
+    employeeCode: admin && attendance ? employeeCode : undefined,
     period: staff || settings || profile ? undefined : month,
     q: search,
     state,
@@ -303,6 +306,16 @@ export default function Workspace({
     page: index,
     size,
   };
+  useEffect(() => {
+    if (!admin || !attendance) return;
+    const controller = new AbortController();
+    api.get("/admin/employees/options", { signal: controller.signal })
+      .then(({ data }) => setOptions(data))
+      .catch(() => {
+        if (!controller.signal.aborted) notify("Unable to load employee names. Reopen Attendance to retry.");
+      });
+    return () => controller.abort();
+  }, [admin, attendance, revision]);
   useEffect(() => {
     let active = true;
     spin(true);
@@ -335,7 +348,7 @@ export default function Workspace({
       active = false;
       clearTimeout(timer);
     };
-  }, [month, search, sort, index, type, revision, state, page, admin]);
+  }, [month, search, sort, index, type, revision, state, page, admin, employeeCode]);
   const rows: Row[] = result.items || [];
   const action = (kind: string, row?: Row, action?: string) => open({ kind, row, action, ids });
   function saveFile(url: string, name: string, query = {}) {
@@ -571,6 +584,13 @@ export default function Workspace({
                       ))}
                     </select>
                   )}
+                  {admin && attendance && (
+                    <select className="form-select" aria-label="Filter employee" value={employeeCode}
+                      onChange={(e) => { chooseEmployee(e.target.value); find(""); turn(0); }}>
+                      <option value="">All employees</option>
+                      {options.map((o) => <option key={o.code} value={o.code}>{o.code} — {o.person}</option>)}
+                    </select>
+                  )}
                   {admin && (
                     <input
                       className="form-control"
@@ -713,7 +733,7 @@ export default function Workspace({
       )}
       {dialog && (
         <Editor
-          dialog={dialog}
+          dialog={{ ...dialog, options, employeeCode }}
           base={base}
           month={month || months}
           close={() => open(undefined)}

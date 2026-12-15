@@ -10,9 +10,11 @@ import java.util.function.Function;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-record Query(String period, String q, String state, String sort, Integer page, Integer size) {}
+record Query(String period, String q, String state, String sort, Integer page, Integer size, String employeeCode) {}
 
 record PageView<T>(List<T> items, long total) {}
+
+record EmployeeOption(String code, String person, boolean enabled) {}
 
 record EmployeeMonth(String period, Attendance attendance, Result payroll) {}
 
@@ -32,6 +34,13 @@ class DirectoryService {
 
   PageView<Profile> employees(Query q) {
     return search(q, Employee.class, "Employee e", "e", false, false, false, Mapper::profile);
+  }
+
+  List<EmployeeOption> employeeOptions() {
+    return db.createQuery(
+      "select new maarto.EmployeeOption(e.code, e.person, e.account.enabled) from Employee e order by e.code",
+      EmployeeOption.class
+    ).getResultList();
   }
 
   PageView<Attendance> attendance(Query q, boolean mine, boolean export) {
@@ -122,6 +131,10 @@ class DirectoryService {
     if (!staff && q.period() != null && !q.period().isBlank()) {
       from += " and c.period=:period";
       args.put("period", period(q.period()).toString());
+    }
+    if (q.employeeCode() != null && !q.employeeCode().isBlank()) {
+      from += " and e.code=:employeeCode";
+      args.put("employeeCode", q.employeeCode());
     }
     if (q.q() != null && !q.q().isBlank()) {
       from += " and (locate(:term,lower(e.code))>0 or locate(:term,lower(e.person))>0)";

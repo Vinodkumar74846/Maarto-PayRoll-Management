@@ -156,7 +156,7 @@ class WorkflowTest {
           .content(input)
       )
       .andExpect(status().isOk())
-      .andExpect(jsonPath("$.data.net").value(16440.0))
+      .andExpect(jsonPath("$.data.net").value(16560.0))
       .andReturn();
     long id = json.readTree(result.getResponse().getContentAsString()).get("id").asLong();
     mvc
@@ -173,7 +173,7 @@ class WorkflowTest {
     mvc.perform(get(pdf).header(auth, employee)).andExpect(status().isNotFound());
     mvc.perform(post(action + "publish?version=1").header(auth, admin)).andExpect(status().isOk());
     mvc.perform(get(root+"dashboard?period=2024-06").header(auth,admin))
-      .andExpect(status().isOk()).andExpect(jsonPath("$.trend[5].net").value(16440.0));
+      .andExpect(status().isOk()).andExpect(jsonPath("$.trend[5].net").value(16560.0));
     mvc.perform(get(root+"payroll?period=2024-06&q=jai&sort=net&size=1").header(auth,admin))
       .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].state").value("PUBLISHED"));
     mvc.perform(get(user+"salary?period=2024-06").header(auth,employee))
@@ -298,6 +298,61 @@ class WorkflowTest {
       .perform(post("/api/v1/auth/refresh").contentType("application/json").content(refresh))
       .andExpect(status().isUnauthorized());
     mvc.perform(get("/v3/api-docs")).andExpect(status().isOk());
+    mvc.perform(get(root + "employees/options").header(auth, admin))
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$[?(@.code == 'EMP001')].person").value(org.hamcrest.Matchers.hasItem("Jai")))
+      .andExpect(jsonPath("$[0].email").doesNotExist());
+    String november = """
+      {"period":"2026-11","code":"EMP001","present":16,"paid":2,"halves":9,"sundays":3}
+      """;
+    for (String invalid : new String[]{
+      november.replace(":16", ":8"), november.replace(":16", ":24"),
+      november.replace("2026-11", "2026-02").replace(":3}", ":5}")
+    }) {
+      mvc.perform(post(root + "attendance/manual").header(auth, admin)
+        .contentType("application/json").content(invalid)).andExpect(status().isUnprocessableEntity());
+    }
+    var attendance = mvc.perform(post(root + "attendance/manual").header(auth, admin)
+        .contentType("application/json").content(november))
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.scheduled").value(25))
+      .andExpect(jsonPath("$.present").value(16))
+      .andExpect(jsonPath("$.unpaid").value(7))
+      .andExpect(jsonPath("$.loss").value(11.5)).andReturn();
+    mvc.perform(post(root + "attendance/manual").header(auth, admin).contentType("application/json")
+      .content("""
+        {"period":"2026-11","code":"EMP002","present":20,"paid":0,"halves":4,"sundays":0}
+        """)).andExpect(status().isOk()).andExpect(jsonPath("$.unpaid").value(5));
+    mvc.perform(get(root + "attendance").header(auth, admin).param("employeeCode","EMP001")
+        .param("period","2026-11")).andExpect(jsonPath("$.total").value(1))
+      .andExpect(jsonPath("$.items[0].present").value(16));
+    long novemberId = json.readTree(attendance.getResponse().getContentAsString()).get("id").asLong();
+    var novemberPay = mvc.perform(post(root + "payroll/calculate").header(auth, admin).contentType("application/json")
+      .content("""
+        {"attendanceId":%d,"payDate":"2026-11-30","adjustments":{"advance":1000}}
+        """.formatted(novemberId))).andExpect(status().isOk())
+      .andExpect(jsonPath("$.data.daily").value(720.0))
+      .andExpect(jsonPath("$.data.earnings['Sunday pay']").value(2160.0))
+      .andExpect(jsonPath("$.data.deductions['Unpaid leave']").value(5040.0))
+      .andExpect(jsonPath("$.data.deductions['Half-day deduction']").value(3240.0))
+      .andExpect(jsonPath("$.data.deductions['Advance recovery']").value(1000.0))
+      .andExpect(jsonPath("$.data.net").value(8720.0)).andReturn();
+    long payId = json.readTree(novemberPay.getResponse().getContentAsString()).get("id").asLong();
+    String change = root + "payroll/" + payId + "/";
+    mvc.perform(post(change + "approve?version=0").header(auth, admin)).andExpect(status().isOk());
+    mvc.perform(post(change + "publish?version=1").header(auth, admin)).andExpect(status().isOk());
+    var slip = mvc.perform(get(user + "payslips/" + payId + "/download").header(auth, employee))
+      .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+    try (var reader = new com.lowagie.text.pdf.PdfReader(slip)) {
+      String text = new com.lowagie.text.pdf.parser.PdfTextExtractor(reader).getTextFromPage(1);
+      for (String part : new String[]{"Advance recovery", "1000.00", "8720.00", "Sunday pay", "3240.00"})
+        assertTrue(text.contains(part), part);
+    }
+    var partial = new org.springframework.mock.web.MockMultipartFile("file", "partial.csv", "text/csv",
+      (AttendanceReader.HEADER + "\nEMP003,2026-11-02,HALF\nEMP003,2026-11-08,SUNDAY\n").getBytes());
+    mvc.perform(multipart(root + "attendance/import/preview").file(partial).header(auth, admin))
+      .andExpect(status().isOk()).andExpect(jsonPath("$.rows[0].present").value(1))
+      .andExpect(jsonPath("$.rows[0].unpaid").value(24)).andExpect(jsonPath("$.rows[0].halves").value(1));
   }
 }
 

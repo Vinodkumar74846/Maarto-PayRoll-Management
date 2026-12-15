@@ -109,7 +109,7 @@ class Mapper {
       m.cycle.period,
       m.calendarDays,
       m.scheduled,
-      m.present,
+      m.present + m.halves,
       m.sundays,
       m.paid,
       m.unpaid,

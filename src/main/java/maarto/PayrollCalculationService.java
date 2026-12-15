@@ -69,7 +69,8 @@ public class PayrollCalculationService {
 
   Snapshot calculate(Person e, Settings s, Attendance a, LocalDate date, Adjustments input) {
     var x = input == null ? Adjustments.none() : input;
-    int divisor = s.thirty() ? 30 : a.calendarDays();
+    int divisor = a.scheduled();
+    require(divisor > 0, "Cannot calculate pay for a month with no scheduled working days.");
     var wage = switch (s.basis()) {
       case BASIC_DA -> e.basic();
       case CEILING -> e.basic().min(s.ceiling());
@@ -88,7 +89,7 @@ public class PayrollCalculationService {
     var deductions = new LinkedHashMap<String, BigDecimal>();
     deductions.put("Employee PF", money(pf));
     deductions.put("Unpaid leave", days(e.gross(), valueOf(a.unpaid()), divisor));
-    deductions.put("Half days", days(e.gross(), valueOf(a.halves()), divisor * 2));
+    deductions.put("Half-day deduction", days(e.gross(), valueOf(a.halves()), divisor * 2));
     deductions.put("ESI", amount(x.esi()));
     deductions.put("TDS", amount(x.tds()));
     deductions.put("Professional tax", amount(x.professionalTax()));

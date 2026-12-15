@@ -49,7 +49,7 @@ class PayrollTest {
       "2024-06",
       days,
       25,
-      25 - leave - half,
+      25 - leave,
       1,
       0,
       leave,
@@ -63,16 +63,16 @@ class PayrollTest {
   @Test
   void example() {
     var s = run(0, 0, 30, Basis.GROSS, true, false);
-    assertEquals("600.00", s.daily().toString());
-    assertEquals("18600.00", s.gross().toString());
+    assertEquals("720.00", s.daily().toString());
+    assertEquals("18720.00", s.gross().toString());
     assertEquals("2160.00", s.deducted().toString());
-    assertEquals("16440.00", s.net().toString());
+    assertEquals("16560.00", s.net().toString());
     assertEquals("1800.00", s.employerPf().toString());
   }
 
   @Test
   void unpaidAndHalfOnce() {
-    assertEquals("15540.00", run(1, 1, 31, Basis.GROSS, true, true).net().toString());
+    assertEquals("15480.00", run(1, 1, 31, Basis.GROSS, true, true).net().toString());
   }
 
   @Test
@@ -85,7 +85,10 @@ class PayrollTest {
 
   @Test
   void rounding() {
-    assertEquals("1161.29", run(2, 0, 31, Basis.GROSS, false, false).deducted().toString());
+    var base = run(0, 0, 31, Basis.GROSS, false, false);
+    var a = new Attendance(1L, 0, "E", "Person", "2026-12", 31, 27, 25, 0, 0, 2, 0, valueOf(2), "");
+    var result = new PayrollCalculationService().calculate(base.employee(), base.settings(), a, LocalDate.now(), null);
+    assertEquals("1333.33", result.deducted().toString());
   }
 
   @Test
@@ -96,7 +99,7 @@ class PayrollTest {
     when(staff.findByCode("A")).thenReturn(java.util.Optional.of(e));
     assertEquals(
       new Schedule(29, 25, 4),
-      new AttendanceService(staff, null, null, null, null, mock(Holidays.class), null, null).schedule(
+      new AttendanceService(staff, null, null, null, null, null, null).schedule(
         "A",
         "2024-02"
       )

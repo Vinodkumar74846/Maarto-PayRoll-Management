@@ -177,6 +177,11 @@ class AdminApi {
     return directory.employees(q);
   }
 
+  @GetMapping("/employees/options")
+  List<EmployeeOption> employeeOptions() {
+    return directory.employeeOptions();
+  }
+
   @GetMapping("/employees/{id}")
   Profile employee(@PathVariable long id) {
     return office.get(id);

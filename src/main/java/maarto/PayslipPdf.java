@@ -98,17 +98,17 @@ class PayslipPdf {
         e.numberText(),
         "IFSC",
         e.ifsc(),
-        "Working days",
+        "Scheduled days",
         "" + a.scheduled(),
         "Present",
         "" + a.present(),
         "Paid leave",
         "" + a.paid(),
-        "Sundays",
+        "Sundays worked",
         "" + a.sundays(),
         "Loss of pay",
         a.loss().toString(),
-        "Half days",
+        "Half days in present",
         "" + a.halves()
       );
       doc.add(t);

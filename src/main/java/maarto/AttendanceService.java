@@ -44,7 +44,7 @@ record Entry(
   @NotNull @Min(0) @Max(31) Integer present,
   @NotNull @Min(0) @Max(5) Integer sundays,
   @NotNull @Min(0) @Max(31) Integer paid,
-  @NotNull @Min(0) @Max(31) Integer unpaid,
+  @Min(0) @Max(31) Integer unpaid,
   @NotNull @Min(0) @Max(31) Integer halves,
   @Size(max = 500) String remarks,
   Long version
@@ -123,7 +123,6 @@ class AttendanceService {
   private final Cycles cycles;
   private final Payroll payroll;
   private final Days days;
-  private final Holidays holidays;
   private final AttendanceReader reader;
   private final Ledger ledger;
 
@@ -133,7 +132,6 @@ class AttendanceService {
     Cycles cycles,
     Payroll payroll,
     Days days,
-    Holidays holidays,
     AttendanceReader reader,
     Ledger ledger
   ) {
@@ -142,7 +140,6 @@ class AttendanceService {
     this.cycles = cycles;
     this.payroll = payroll;
     this.days = days;
-    this.holidays = holidays;
     this.reader = reader;
     this.ledger = ledger;
   }
@@ -164,7 +161,7 @@ class AttendanceService {
       var d = month.atDay(i);
       if (d.isBefore(e.joined)) continue;
       if (sunday(d)) sundays++;
-      else if (!holidays.existsByHoliday(d)) regular++;
+      else regular++;
     }
     return new Schedule(month.lengthOfMonth(), regular, sundays);
   }
@@ -191,10 +188,10 @@ class AttendanceService {
     require(employee.account.enabled, "Inactive employee " + x.code());
     var month = period(x.period());
     var schedule = schedule(employee, month);
-    require(
-      x.present() + x.paid() + x.unpaid() + x.halves() == schedule.scheduled(),
-      x.code() + " " + month + " requires " + schedule.scheduled() + " scheduled days. Check missing dates."
-    );
+    require(x.halves() <= x.present(), "Half days must be included in days present.");
+    int unpaid = schedule.scheduled() - x.present() - x.paid();
+    require(unpaid >= 0, "Days present and paid leave exceed " + schedule.scheduled() + " scheduled days.");
+    require(x.unpaid() == null || x.unpaid() <= unpaid, "Unpaid leave exceeds the remaining scheduled days.");
     require(x.sundays() <= schedule.sundays(), "Too many Sundays");
     MonthEntry m = id == null ? new MonthEntry() : found(months.findById(id));
     if (id != null) {
@@ -223,8 +220,9 @@ class AttendanceService {
     m.scheduled = schedule.scheduled();
     m.paid = x.paid();
     m.halves = x.halves();
-    m.present = x.present();
-    m.unpaid = x.unpaid();
+    // Existing month rows store full shifts separately from half-day visits.
+    m.present = x.present() - x.halves();
+    m.unpaid = unpaid;
     m.sundays = x.sundays();
     m.remarks = Objects.toString(x.remarks(), "");
     if (commit) {
@@ -243,7 +241,6 @@ class AttendanceService {
 
   Upload upload(MultipartFile file, String expected) {
     var grouped = new LinkedHashMap<Group, Map<LocalDate, Mark>>();
-    var holidayCache = new HashMap<LocalDate, Boolean>();
     int line = 1;
     for (var row : reader.read(file)) {
       line++;
@@ -255,9 +252,7 @@ class AttendanceService {
         require(
           sunday(date)
             ? mark == Mark.SUNDAY || mark == Mark.OFF
-            : holidayCache.computeIfAbsent(date, holidays::existsByHoliday)
-              ? mark == Mark.OFF
-              : mark != Mark.SUNDAY && mark != Mark.OFF,
+            : mark != Mark.SUNDAY && mark != Mark.OFF,
           "Incorrect day type on line " + line
         );
         var map = grouped.computeIfAbsent(new Group(code, YearMonth.from(date)), k -> new TreeMap<>());
@@ -283,11 +278,16 @@ class AttendanceService {
           new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown employee " + g.code())
         );
       require(!Collections.min(map.keySet()).isBefore(e.joined), "Date before joining for " + g.code());
+      var month = g.month();
+      for (int i = 1; i <= month.lengthOfMonth(); i++) {
+        var day = month.atDay(i);
+        if (!day.isBefore(e.joined) && !sunday(day)) map.putIfAbsent(day, Mark.UNPAID);
+      }
       var marks = map.values();
       var x = new Entry(
         g.code(),
         g.month().toString(),
-        Collections.frequency(marks, Mark.PRESENT),
+        Collections.frequency(marks, Mark.PRESENT) + Collections.frequency(marks, Mark.HALF),
         Collections.frequency(marks, Mark.SUNDAY),
         Collections.frequency(marks, Mark.PAID),
         Collections.frequency(marks, Mark.UNPAID),

@@ -15,9 +15,11 @@ export const label = (s: string) =>
       employer: "Employer PF (%)",
       applicable: "Deduct PF from salary",
       email: "Login email (username)",
-      thirty: "Use fixed 30-day divisor",
-      halves: "Unpaid half days",
-      sundays: "Approved Sundays",
+      halves: "Half days (included in Present)",
+      sundays: "Sundays worked",
+      paid: "Paid leave",
+      unpaid: "Unpaid leave",
+      advance: "Salary advance to deduct (₹)",
       person: "Employee name",
       code: "Employee ID",
       gross: "Monthly gross",
@@ -38,7 +40,7 @@ export function Details({ data }: { data: Row }) {
   return (
     <div className="details">
       {Object.entries(data)
-        .filter(([k]) => k !== "version" && k !== "id")
+        .filter(([k]) => !["version", "id", "thirty"].includes(k))
         .map(([k, v]) => (
           <div key={k}>
             <small>{label(k)}</small>
@@ -70,6 +72,10 @@ export function Breakdown({ row }: { row: Row }) {
           daily: money(s.daily),
           employerPF: money(s.employerPf),
           present: s.attendance.present,
+          halves: s.attendance.halves,
+          unpaid: s.attendance.unpaid,
+          paid: s.attendance.paid,
+          scheduled: s.attendance.scheduled,
           sundays: s.attendance.sundays,
           loss: s.attendance.loss,
         }}
@@ -96,8 +102,8 @@ export function Breakdown({ row }: { row: Row }) {
 const fields: Record<string, string> = {
   Employees:
     "code person email department designation joined gross basic applicable pan uan member bank numberText ifsc",
-  Attendance: "code period present paid unpaid halves sundays remarks",
-  Settings: "company address basis rate employer ceiling fixed thirty",
+  Attendance: "code period present halves paid unpaid sundays remarks",
+  Settings: "company address basis rate employer ceiling fixed",
   Calculate: "payDate incentives bonus additional esi tds professionalTax advance other",
   Batch: "payDate",
 };
@@ -111,11 +117,13 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
   const { kind, row = {}, action } = dialog;
   const edit = !!row.id;
   const [error, fail] = useState(""),
+    [employeeSearch, searchEmployees] = useState(""),
     [schedule, setSchedule] = useState<Row>(),
     [file, choose] = useState<File>(),
     [preview, setPreview] = useState<Row>();
   const {
     register,
+    setValue,
     handleSubmit,
     watch,
     formState: { isSubmitting },
@@ -124,14 +132,27 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
       kind === "Employees"
         ? row.data || { applicable: true }
         : kind === "Attendance"
-          ? { period: month, present: 0, paid: 0, unpaid: 0, halves: 0, sundays: 0, ...row }
+          ? { code: dialog.employeeCode, period: month, present: 0, paid: 0, halves: 0, sundays: 0, ...row }
           : kind === "Settings"
             ? row
             : { payDate: new Date().toLocaleDateString("sv-SE") },
   });
   const code = watch("code"),
     period = watch("period");
+  const present = Number(watch("present")) || 0;
+  const halves = Number(watch("halves")) || 0;
+  const paid = Number(watch("paid")) || 0;
+  const sundays = Number(watch("sundays")) || 0;
+  const unpaid = schedule ? schedule.scheduled - present - paid : 0;
+  const employeeOptions = (dialog.options as Row[]).filter((o) =>
+    (o.code + " " + o.person).toLowerCase().includes(employeeSearch.trim().toLowerCase()));
+  const invalid = !schedule ? "" :
+    halves > present ? "Half days cannot exceed days present." :
+    unpaid < 0 ? "Present and paid leave exceed the scheduled days." :
+    sundays > schedule.sundays ? "There are only " + schedule.sundays + " available Sundays." : "";
   useEffect(() => {
+    setSchedule(undefined);
+    fail("");
     if (kind !== "Attendance" || !code || !period) return;
     let active = true;
     const t = setTimeout(
@@ -141,8 +162,8 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
           .then((r) => {
             if (active) setSchedule(r.data);
           })
-          .catch(() => {
-            if (active) setSchedule(undefined);
+          .catch((e) => {
+            if (active) fail(e.message);
           }),
       300,
     );
@@ -182,10 +203,11 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
           data: { data, password, version: row.version },
         });
       } else if (kind === "Attendance") {
+        if (!schedule || invalid) return;
         await api({
           method: edit ? "put" : "post",
           url: "/admin/attendance/" + (edit ? row.id : "manual"),
-          data: values,
+          data: { ...values, code, unpaid },
         });
       } else if (kind === "Settings") await api.put("/admin/settings", values);
       else if (kind === "Calculate") {
@@ -269,8 +291,8 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
         {kind === "Import" && (
           <>
             <p>
-              One row per scheduled date. Use YYYY-MM-DD and PRESENT, PAID, UNPAID, HALF, SUNDAY or OFF.
-              Include only approved Sundays.
+              Use YYYY-MM-DD and PRESENT, PAID, UNPAID, HALF, SUNDAY or OFF.
+              Missing scheduled dates count as unpaid leave. Use HALF for a half-day visit and SUNDAY for a worked Sunday.
             </p>
             <button
               className="link"
@@ -294,7 +316,8 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
         )}
         {kind === "Calculate" && (
           <p>
-            {row.person} · {row.period} · Enter approved adjustments in INR.
+            {row.person} · {row.period} · {row.scheduled} scheduled days.
+            {" "}Enter adjustments in INR. An advance already paid is deducted once from net pay.
           </p>
         )}
         {kind === "Batch" && (
@@ -303,18 +326,26 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
           </p>
         )}
         {kind === "Settings" && (
-          <p>Changes apply to new calculations. Review PF settings with your payroll adviser before use.</p>
+          <p>Daily rate = monthly salary ÷ scheduled days. Changes apply to new calculations.</p>
         )}
-        {schedule && (
-          <div className="note">
-            {schedule.calendarDays} calendar days · {schedule.scheduled} scheduled · {schedule.sundays}{" "}
-            Sundays
+        {kind === "Attendance" && (
+          <div className="note" aria-live="polite">
+            {schedule && <strong>{schedule.calendarDays} calendar days · {schedule.scheduled} scheduled · {schedule.sundays} Sundays</strong>}
+            <div>Count each visit once in Present, including half days. Enter Sunday work separately.</div>
+            {schedule && (invalid ? <div className="text-danger" role="alert">{invalid}</div> :
+              <div>{present - halves} full days + {halves} half days + {paid} paid leave + {sundays} Sundays
+                {" = "}<strong>{present - halves / 2 + paid + sundays} days of pay</strong></div>)}
           </div>
+        )}
+        {kind === "Attendance" && !edit && (
+          <input type="search" className="form-control mb-3" placeholder="Filter employees by ID or name"
+            aria-label="Filter employees by ID or name" value={employeeSearch}
+            onChange={(e) => { searchEmployees(e.target.value); setValue("code", ""); }} />
         )}
         <form id="editor" onSubmit={submit} className="fields">
           {fields[kind] &&
             (fields[kind] + (kind === "Employees" ? " password" : "")).split(" ").map((k) => {
-              const check = ["applicable", "thirty"].includes(k),
+              const check = k === "applicable",
                 num = numbers.includes(k) || counts.includes(k);
               const type = check
                 ? "checkbox"
@@ -334,9 +365,21 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
                 !(kind === "Calculate" && num);
               return (
                 <label key={k}>
-                  {label(k)}
-                  {required ? " *" : ""}
-                  {k === "basis" ? (
+                  {kind === "Attendance" && k === "code" ? "Employee ID and name" : label(k)}
+                  {required && k !== "unpaid" ? " *" : ""}
+                  {kind === "Attendance" && k === "code" ? (
+                    <select className="form-select" required disabled={edit} {...register(k)}>
+                      <option value="">{employeeOptions.length ? "Select employee" : "No employees found"}</option>
+                      {employeeOptions.map((o) => (
+                        <option key={o.code} value={o.code} disabled={!o.enabled}>
+                          {o.code} — {o.person}{o.enabled ? "" : " (inactive)"}
+                        </option>
+                      ))}
+                    </select>
+                  ) : k === "unpaid" ? (
+                    <input className="form-control bg-light" readOnly value={schedule && unpaid >= 0 ? unpaid : ""}
+                      placeholder="Automatic" />
+                  ) : k === "basis" ? (
                     <select className="form-select" {...register(k)}>
                       {["GROSS", "BASIC_DA", "CEILING", "FIXED"].map((v) => (
                         <option key={v}>{v}</option>
@@ -397,7 +440,8 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
             className="btn btn-primary"
             type="submit"
             form="editor"
-            disabled={isSubmitting || (kind === "Import" && !file)}
+            disabled={isSubmitting || (kind === "Import" && !file) ||
+              (kind === "Attendance" && (!schedule || !!invalid || !dialog.options.some((o: Row) => o.code === code && o.enabled)))}
           >
             {isSubmitting ? (
               <Spinner size="sm" />
