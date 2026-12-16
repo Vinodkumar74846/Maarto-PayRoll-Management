@@ -8,7 +8,15 @@ export const money = (n: number) =>
 export const label = (s: string) =>
   (
     ({
-      numberText: "Bank account",
+      numberText: "Bank Account Number",
+      bank: "Bank Name",
+      joined: "Joined Date",
+      dateOfBirth: "Date of Birth",
+      confirmPassword: "Confirm Password",
+      area: "Area",
+      city: "City",
+      pincode: "Pincode",
+      state: "State",
       member: "PF member ID",
       basic: "Basic + DA",
       rate: "Employee PF (%)",
@@ -101,7 +109,7 @@ export function Breakdown({ row }: { row: Row }) {
 }
 const fields: Record<string, string> = {
   Employees:
-    "code person email department designation joined gross basic applicable pan uan member bank numberText ifsc",
+    "sectionPersonal code person email password confirmPassword sectionEmployment department designation joined dateOfBirth gross basic applicable pan uan member sectionBank bank numberText ifsc sectionAddress area city pincode state",
   Attendance: "code period present halves paid unpaid sundays remarks",
   Settings: "company address basis rate employer ceiling fixed",
   Calculate: "payDate incentives bonus additional esi tds professionalTax advance other",
@@ -197,12 +205,20 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
           await api.patch("/admin/employees/" + row.id + "/status", null, {
             params: { enabled: !row.enabled },
           });
+        else if (action === "Delete")
+          await api.delete("/admin/employees/" + row.id);
+        else if (action === "Restore")
+          await api.post("/admin/employees/" + row.id + "/restore");
         else
           await api.post("/admin/payroll/" + row.id + "/" + action, null, {
             params: { version: row.version },
           });
       } else if (kind === "Employees") {
-        const { password, ...data } = values;
+        const { password, confirmPassword, ...data } = values;
+        if (password !== confirmPassword && (password || !edit)) {
+          fail("Password and confirmation do not match.");
+          return;
+        }
         await api({
           method: edit ? "put" : "post",
           url: "/admin/employees" + (edit ? "/" + row.id : ""),
@@ -275,30 +291,19 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
           </>
         )}
         {kind === "Preview" && <Breakdown row={row} />}
-        {kind === "Employees" && (
-          <>
-            <p className="note">
-              When enabled, employee PF is deducted at the company rate (12% of gross by default).
-            </p>
-            <p className="note">
-              Change the login email to update the username. Set a new password to reset access, or leave
-              it blank to keep the current password.
-            </p>
-            <p className="note">
-              Employees sign in on the same page with this email and password. They will see their own
-              employee portal under their name. The admin can add up to 50 employees.
-            </p>
-          </>
-        )}
         {kind === "Confirm" && (
           <p>
             {row.data.person || row.data.employee.person} · {row.data.code || row.data.attendance.period}
             <br />
-            {action === "reopen"
-              ? "Archive this payroll and withdraw any published payslip? You can then edit or delete attendance. Recalculate payroll after correcting it."
-              : action === "mark-paid"
-                ? "Paid records cannot be reopened. Continue?"
-                : "Confirm this action?"}
+            {action === "Delete"
+              ? "This moves the employee to deleted history for 3 months. You can restore the employee during that period; after it expires, the employee and linked records are permanently removed."
+              : action === "Restore"
+                ? "Restore this employee and their previous account status?"
+                : action === "reopen"
+                  ? "Archive this payroll and withdraw any published payslip? You can then edit or delete attendance. Recalculate payroll after correcting it."
+                  : action === "mark-paid"
+                    ? "Paid records cannot be reopened. Continue?"
+                    : "Confirm this action?"}
           </p>
         )}
         {kind === "Import" && (
@@ -356,8 +361,15 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
             onChange={(e) => { searchEmployees(e.target.value); setValue("code", ""); }} />
         )}
         <form id="editor" onSubmit={submit} className="fields">
-          {fields[kind] &&
-            (fields[kind] + (kind === "Employees" ? " password" : "")).split(" ").map((k) => {
+          {fields[kind] && fields[kind].split(" ").map((k) => {
+              if (k.startsWith("section")) {
+                const title = k.slice("section".length);
+                return (
+                  <h4 className="field-section" key={k}>
+                    {title[0].toUpperCase() + title.slice(1)} details
+                  </h4>
+                );
+              }
               const check = k === "applicable",
                 num = numbers.includes(k) || counts.includes(k);
               const type = check
@@ -366,15 +378,18 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
                   ? "number"
                   : k === "period"
                     ? "month"
-                    : ["joined", "payDate"].includes(k)
+                    : ["joined", "dateOfBirth", "payDate"].includes(k)
                       ? "date"
                       : ["email", "password"].includes(k)
                         ? k
                         : "text";
               const required =
                 !check &&
-                !["remarks", "pan", "uan", "member", "bank", "numberText", "ifsc", "address"].includes(k) &&
-                !(kind === "Employees" && k === "password" && edit) &&
+                ![
+                  "remarks", "pan", "uan", "member", "bank", "numberText", "ifsc", "address",
+                  "dateOfBirth", "area", "city", "pincode", "state",
+                ].includes(k) &&
+                !(kind === "Employees" && ["password", "confirmPassword"].includes(k) && edit) &&
                 !(kind === "Calculate" && num);
               return (
                 <label key={k}>
@@ -424,7 +439,19 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
                               ? 0.01
                               : undefined
                       }
-                      {...register(k, num ? { valueAsNumber: true } : {})}
+                      {...register(
+                        k,
+                        num
+                          ? { valueAsNumber: true }
+                          : k === "confirmPassword"
+                            ? {
+                                validate: (value: string) =>
+                                  (!value && edit && !watch("password")) ||
+                                  value === watch("password") ||
+                                  "Password and confirmation do not match.",
+                              }
+                            : {},
+                      )}
                     />
                   )}
                 </label>

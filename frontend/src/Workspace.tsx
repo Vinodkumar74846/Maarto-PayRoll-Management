@@ -1,45 +1,29 @@
-﻿import { lazy, Suspense, useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Spinner } from "react-bootstrap";
 import Editor, { Details, Breakdown, label, money, type Row } from "./Editor";
-import { api, download } from "./client";
-const Trend = lazy(() => import("./Trend").catch(() => ({
-  default: () => <section className="panel trend">Chart unavailable. Refresh to try again.</section>,
-})));
+import { api, changePassword, download } from "./client";
+import { NotificationSettings } from "./Pwa";
 function Dashboard({ summary }: { summary: Row }) {
-  const current = summary.trend.at(-1);
+  const paidMonth = summary.lastPaidMonth
+    ? new Date(summary.lastPaidMonth + "-01T12:00:00").toLocaleDateString(undefined, {
+        month: "long",
+        year: "numeric",
+      })
+    : "last month";
   return (
-    <>
-      <div className="stats">
-        {[
-          ["wallet2", "Net payroll", money(current.net)],
-          ["people", "Active employees", summary.active],
-          ["calendar-check", "Attendance filed", summary.attendance],
-          ["hourglass-split", "Awaiting approval", summary.drafts],
-        ].map(([icon, title, value]) => (
-          <div key={title}>
-            <i className={"bi bi-" + icon} />
-            <span>{title}</span>
-            <strong>{value}</strong>
-          </div>
-        ))}
+    <div className="stats homepage-stats">
+      <div>
+        <i className="bi bi-people" />
+        <span>Total employees</span>
+        <strong>{summary.totalEmployees ?? 0}</strong>
       </div>
-      <div className="visual">
-        <Suspense fallback={<section className="panel trend" role="status">Loading trend?</section>}>
-          <Trend trend={summary.trend} />
-        </Suspense>
-        <section className="panel quick">
-          <h3>Monthly workflow</h3>
-          {["Employees", "Attendance", "Payroll", "Payslips"].map((name, i) => (
-            <Link key={name} to={"/" + name.toLowerCase()}>
-              <small>0{i + 1}</small>
-              {["Manage employees", "Record attendance", "Review payroll", "Download payslips"][i]}
-              <i className="bi bi-arrow-up-right" />
-            </Link>
-          ))}
-        </section>
+      <div>
+        <i className="bi bi-wallet2" />
+        <span>Total salary paid ({paidMonth})</span>
+        <strong>{money(Number(summary.salaryPaidLastMonth || 0))}</strong>
       </div>
-    </>
+    </div>
   );
 }
 function CurrentSalary({ employee }: { employee: Row }) {
@@ -206,6 +190,104 @@ function EmployeeOverview({
     </>
   );
 }
+
+function EmployeeDetails({ profile }: { profile: Row }) {
+  const data = profile.data;
+  return (
+    <main className="content">
+      <div className="bar title">
+        <div>
+          <h1>Employee details</h1>
+          <p>{data.code} · {data.person}</p>
+        </div>
+        <Link className="btn btn-light" to="/employees">Back to Employees</Link>
+      </div>
+      <section className="panel employee-details">
+        <h3>Personal details</h3>
+        <Details data={{ person: data.person, email: data.email, dateOfBirth: data.dateOfBirth }} />
+      </section>
+      <section className="panel employee-details">
+        <h3>Employment details</h3>
+        <Details data={{
+          code: data.code,
+          designation: data.designation,
+          department: data.department,
+          joined: data.joined,
+          accountStatus: profile.deletedAt ? "Deleted history" : profile.enabled ? "Active" : "Inactive",
+          gross: data.gross,
+          basic: data.basic,
+          applicable: data.applicable,
+          pan: data.pan,
+          uan: data.uan,
+          member: data.member,
+        }} />
+      </section>
+      <section className="panel employee-details">
+        <h3>Bank details</h3>
+        <Details data={{ bank: data.bank, numberText: data.numberText, ifsc: data.ifsc }} />
+      </section>
+      <section className="panel employee-details">
+        <h3>Address</h3>
+        <Details data={{ area: data.area, city: data.city, pincode: data.pincode, state: data.state }} />
+      </section>
+    </main>
+  );
+}
+
+function PasswordSettings({ notify }: { notify: (message: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, fail] = useState("");
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    fail("");
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    const currentPassword = String(form.get("currentPassword") || "");
+    const newPassword = String(form.get("newPassword") || "");
+    const confirmation = String(form.get("confirmPassword") || "");
+    if (newPassword !== confirmation) {
+      fail("New password and confirmation do not match.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await changePassword(currentPassword, newPassword);
+      formElement.reset();
+      notify("Password updated.");
+    } catch (e) {
+      fail((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="panel password-settings">
+      <h3>Change password</h3>
+      <p>Use at least 5 characters. Updating your password signs out other active sessions.</p>
+      <form className="fields" onSubmit={submit}>
+        <label>
+          Current password
+          <input className="form-control" type="password" name="currentPassword" autoComplete="current-password" required />
+        </label>
+        <label>
+          New password
+          <input className="form-control" type="password" name="newPassword" autoComplete="new-password" minLength={5} maxLength={72} required />
+        </label>
+        <label>
+          Confirm new password
+          <input className="form-control" type="password" name="confirmPassword" autoComplete="new-password" minLength={5} maxLength={72} required />
+        </label>
+        {error && <div role="alert" className="text-danger">{error}</div>}
+        <button className="btn btn-primary" type="submit" disabled={busy}>
+          {busy ? "Updating…" : "Update password"}
+        </button>
+      </form>
+    </section>
+  );
+}
+
 const months = new Date().toLocaleDateString("sv-SE").slice(0, 7);
 const financial = ["net", "gross", "deducted", "employeePF", "employerPF", "sundayPay"];
 const transitions: Record<string, string> = { DRAFT: "approve", APPROVED: "publish", PUBLISHED: "mark-paid" };
@@ -213,24 +295,27 @@ export default function Workspace({
   admin,
   page,
   notify,
+  employeeId,
 }: {
   admin: boolean;
   page: string;
   notify: (s: string) => void;
+  employeeId?: string;
 }) {
   const base = admin ? "/admin" : "/employee",
-    overview = page === "Overview",
+    overview = page === "Homepage",
     staff = page === "Employees",
-    attendance = page === "Attendance" || page === "Leave",
-    reports = page === "Reports",
-    settings = page === "Settings",
-    profile = page === "Profile",
-    slips = page === "Payslips";
+    attendance = page === "Attendance",
+    settings = page === "Settings" && admin,
+    profile = page === "Settings" && !admin,
+    slips = page === "Payslips",
+    employeeDetails = page === "Employee Details",
+    notifications = page === "Notifications",
+    passwordChange = page === "Change Password";
   const [month, setMonth] = useState(
     overview && !admin ? "" : admin ? sessionStorage.getItem("period") || months : "",
   );
-  const [type, report] = useState("payroll"),
-    [employeeCode, chooseEmployee] = useState(""),
+  const [employeeCode, chooseEmployee] = useState(""),
     [options, setOptions] = useState<Row[]>([]),
     [search, find] = useState(""),
     [sort, order] = useState(""),
@@ -241,24 +326,21 @@ export default function Workspace({
     [error, fail] = useState("");
   const [result, set] = useState<Row>({}),
     [summary, stats] = useState<Row>(),
-    [employeeProfile, setEmployeeProfile] = useState<Row>(),
     [dialog, open] = useState<Row>(),
     [ids, select] = useState<number[]>([]);
   const size = overview ? 6 : 12;
   const route = overview
-    ? admin
-      ? "payroll"
-      : "dashboard"
-    : reports
-      ? "reports/" + type
-      : page === "Salary"
-        ? "salary/history"
-        : page === "Leave"
-          ? "attendance"
+    ? "dashboard"
+    : employeeDetails
+      ? "employees/" + employeeId
+      : slips && admin
+        ? "payroll"
+      : profile
+        ? "profile"
         : page.toLowerCase();
   const params = {
     employeeCode: admin && attendance ? employeeCode : undefined,
-    period: staff || settings || profile ? undefined : month,
+    period: staff || settings || profile || employeeDetails ? undefined : month,
     q: search,
     state,
     sort,
@@ -276,26 +358,27 @@ export default function Workspace({
     return () => controller.abort();
   }, [admin, attendance, revision]);
   useEffect(() => {
+    if (notifications || passwordChange) {
+      spin(false);
+      return;
+    }
     let active = true;
     spin(true);
     fail("");
     select([]);
     const timer = setTimeout(async () => {
       try {
-        const [data, more, employee] = await Promise.all([
-          api.get(base + "/" + route, { params }),
-          overview && admin ? api.get("/admin/dashboard", { params: { period: month } }) : null,
-          page === "Salary" && !admin ? api.get("/employee/profile") : null,
-        ]);
+        const { data } = overview && admin
+          ? await api.get(base + "/" + route)
+          : await api.get(base + "/" + route, { params });
         if (active) {
           if (overview && !admin) {
             set({});
-            stats(data.data);
+            stats(data);
           } else {
-            set(data.data);
-            stats(more?.data);
+            set(data);
+            stats(overview && admin ? data : undefined);
           }
-          setEmployeeProfile(employee?.data);
         }
       } catch (e) {
         if (active) fail((e as Error).message);
@@ -307,40 +390,38 @@ export default function Workspace({
       active = false;
       clearTimeout(timer);
     };
-  }, [month, search, sort, index, type, revision, state, page, admin, employeeCode]);
+  }, [month, search, sort, index, revision, state, page, admin, employeeCode, employeeId, notifications, passwordChange]);
   const rows: Row[] = result.items || [];
   const action = (kind: string, row?: Row, action?: string) => open({ kind, row, action, ids });
   function saveFile(url: string, name: string, query = {}) {
     download(base + url, name, query).catch((e) => notify(e.message));
   }
-  const columns = reports
-    ? Object.keys(rows[0] || {})
-    : staff
-      ? ["person", "department", "designation", "gross", "state"]
-      : attendance
-        ? page === "Leave"
-          ? ["person", "period", "scheduled", "present", "paid", "unpaid", "halves"]
-          : ["person", "period", "scheduled", "present", "paid", "unpaid", "halves", "sundays", "loss"]
-        : ["person", "period", "gross", "deducted", "net", "state"];
-  const showMonth = !staff && !settings && !profile && !(overview && !admin);
+  const columns = staff
+    ? ["serial", "person", "designation", "dateOfBirth", "state"]
+    : attendance
+      ? ["person", "period", "scheduled", "present", "paid", "unpaid", "halves", "sundays", "loss"]
+      : ["person", "period", "gross", "deducted", "net", "state"];
+  const showMonth = attendance || page === "Payroll" || slips;
   const canFilter = staff || page === "Payroll" || (slips && admin);
   function cell(r: Row, k: string) {
-    const data = staff ? r.data : attendance || reports ? r : r.data;
-    const person = staff || attendance || reports ? data : data.employee;
+    const data = staff ? r.data : attendance ? r : r.data;
+    const person = staff || attendance ? data : data.employee;
+    if (k === "serial") return index * size + rows.indexOf(r) + 1;
     if (k === "person")
       return (
         <div className="identity">
           <b>{person.person.slice(0, 1)}</b>
           <div>
             {person.person}
-            <small>{person.code}</small>
+            <small>
+              {person.code}
+              {staff && r.deletedAt && <span className="pill DELETED ms-2">DELETED</span>}
+            </small>
           </div>
         </div>
       );
-    if (k === "state") {
-      const status = staff ? (r.enabled ? "ACTIVE" : "INACTIVE") : r.state;
-      return <span className={"pill " + status}>{status}</span>;
-    }
+      if (k === "state") return staff ? data.state || "—" : <span className={"pill " + r.state}>{r.state}</span>;
+    if (k === "dateOfBirth") return data.dateOfBirth || "—";
     if (k === "period") return data.period || data.attendance.period;
     return financial.includes(k) ? money(data[k]) : data[k];
   }
@@ -348,10 +429,18 @@ export default function Workspace({
     if (staff)
       return (
         <>
-          <button onClick={() => action("Employees", r)}>Edit</button>
-          <button onClick={() => action("Confirm", r, r.enabled ? "Deactivate" : "Activate")}>
-            {r.enabled ? "Deactivate" : "Activate"}
-          </button>
+          <Link to={"/employees/" + r.id}>View</Link>
+          {r.deletedAt ? (
+            <button onClick={() => action("Confirm", r, "Restore")}>Restore</button>
+          ) : (
+            <>
+              <button onClick={() => action("Employees", r)}>Edit</button>
+              <button onClick={() => action("Confirm", r, r.enabled ? "Deactivate" : "Activate")}>
+                {r.enabled ? "Deactivate" : "Activate"}
+              </button>
+              <button className="text-danger" onClick={() => action("Confirm", r, "Delete")}>Delete</button>
+            </>
+          )}
         </>
       );
     if (attendance)
@@ -365,7 +454,7 @@ export default function Workspace({
     return (
       <>
         <button onClick={() => action("Preview", r)}>View</button>
-        {admin && page === "Payroll" && r.state !== "PAID" && (
+        {admin && (page === "Payroll" || slips) && r.state !== "PAID" && (
           <>
             <button onClick={() => action("Confirm", r, transitions[r.state])}>
               {label(transitions[r.state])}
@@ -390,14 +479,26 @@ export default function Workspace({
       </>
     );
   }
+  if (employeeDetails) {
+    if (busy) return <main className="content"><Spinner /></main>;
+    if (error) return <main className="content"><div role="alert" className="alert alert-danger">{error}</div></main>;
+    return <EmployeeDetails profile={result} />;
+  }
+  if (notifications || passwordChange) {
+    return (
+      <main className="content">
+        <div className="bar title"><h1>{page}</h1></div>
+        {notifications ? <NotificationSettings notify={notify} /> : <PasswordSettings notify={notify} />}
+      </main>
+    );
+  }
   return (
     <main className="content">
       <div className="bar title">
         <div>
-          <div className="kicker">{admin ? "ADMINISTRATION" : "EMPLOYEE PORTAL"}</div>
-          <h1>{overview ? (admin ? "Payroll overview" : "My overview") : page}</h1>
+          <h1>{page}</h1>
         </div>
-        <div className="buttons">
+              <div className="buttons">
           {showMonth && (
             <input
               aria-label="Pay period"
@@ -413,14 +514,15 @@ export default function Workspace({
               }}
             />
           )}
-          {admin && overview && (
-            <Link className="btn btn-primary" to="/attendance">
-              Record attendance <i className="bi bi-arrow-right" />
-            </Link>
-          )}
           {staff && (
             <>
               <span className="text-muted">{result.total}/50 employees</span>
+              <button
+                className="btn btn-light"
+                onClick={() => saveFile("/employees/export", "employees.csv", params)}
+              >
+                <i className="bi bi-download" /> Export employees CSV
+              </button>
               <button
                 className="btn btn-primary"
                 disabled={Number(result.total) >= 50}
@@ -454,24 +556,25 @@ export default function Workspace({
               <i className="bi bi-download" /> Download report
             </button>
           )}
-          {reports && (
-            <button
-              className="btn btn-primary"
-              onClick={() => saveFile("/reports/export", type + ".csv", { ...params, type })}
-            >
-              Export CSV
-            </button>
-          )}
           {admin && slips && (
-            <button
-              disabled={!month}
-              className="btn btn-primary"
-              onClick={() =>
-                saveFile("/payslips/bulk-download", "Payslips-" + month + ".zip", { period: month })
-              }
-            >
-              Download month
-            </button>
+            <>
+              <button
+                disabled={!month}
+                className="btn btn-light"
+                onClick={() => saveFile("/reports/export", "payroll-" + month + ".csv", { period: month, type: "payroll" })}
+              >
+                Reports CSV Export
+              </button>
+              <button
+                disabled={!month}
+                className="btn btn-primary"
+                onClick={() =>
+                  saveFile("/payslips/bulk-download", "Payslips-" + month + ".zip", { period: month })
+                }
+              >
+                Download month
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -493,57 +596,19 @@ export default function Workspace({
             </button>
           )}
         </section>
+      ) : overview && admin && summary ? (
+        <Dashboard summary={summary} />
       ) : overview && !admin && summary ? (
         <EmployeeOverview summary={summary} notify={notify} />
       ) : (
         <>
-          {page === "Leave" && (
-            <div className="panel leave-note">
-              This view summarizes paid and unpaid leave recorded in your monthly attendance. Leave balances
-              and leave requests are not managed in this payroll system.
-            </div>
-          )}
-          {overview && admin && summary && <Dashboard summary={summary} />}
-          {!admin && page === "Salary" && employeeProfile && (
-            <CurrentSalary employee={employeeProfile.data} />
-          )}
           <section className="panel listing">
             <div className="bar">
               <h3>
-                {overview
-                  ? admin
-                    ? "Monthly payroll"
-                    : "Salary history"
-                  : reports
-                    ? "Report"
-                    : page === "Payroll"
-                      ? "Payroll register"
-                      : page}{" "}
+                {page}{" "}
                 <small>{result.total}</small>
               </h3>
-              {overview ? (
-                <Link to={admin ? "/payroll" : "/salary"}>
-                  View all <i className="bi bi-arrow-right" />
-                </Link>
-              ) : (
-                <div className="buttons">
-                  {reports && (
-                    <select
-                      aria-label="Report type"
-                      className="form-select"
-                      value={type}
-                      onChange={(e) => {
-                        report(e.target.value);
-                        turn(0);
-                      }}
-                    >
-                      {["payroll", "attendance", "pf", "sunday-payments"].map((v) => (
-                        <option key={v} value={v}>
-                          {v === "pf" ? "PF" : label(v)}
-                        </option>
-                      ))}
-                    </select>
-                  )}
+              <div className="buttons">
                   {admin && attendance && (
                     <select className="form-select" aria-label="Filter employee" value={employeeCode}
                       onChange={(e) => { chooseEmployee(e.target.value); find(""); turn(0); }}>
@@ -576,9 +641,9 @@ export default function Workspace({
                     >
                       <option value="">All statuses</option>
                       {(staff
-                        ? ["ACTIVE", "INACTIVE"]
+                        ? ["ACTIVE", "INACTIVE", "DELETED"]
                         : slips
-                          ? ["APPROVED", "PUBLISHED", "PAID"]
+                          ? ["DRAFT", "APPROVED", "PUBLISHED", "PAID"]
                           : ["DRAFT", "APPROVED", "PUBLISHED", "PAID"]
                       ).map((x) => (
                         <option key={x}>{x}</option>
@@ -597,10 +662,9 @@ export default function Workspace({
                     <option value="">{staff ? "ID descending" : "Latest first"}</option>
                     <option value="name">Name A–Z</option>
                     <option value="code">ID ascending</option>
-                    {!staff && !attendance && !reports && <option value="net">Net ascending</option>}
+                    {!staff && !attendance && <option value="net">Net ascending</option>}
                   </select>
                 </div>
-              )}
             </div>
             {admin && attendance && ids.length > 0 && (
               <button className="btn btn-primary m-3" onClick={() => action("Batch")}>
@@ -647,9 +711,14 @@ export default function Workspace({
                         </th>
                       )}
                       {columns.map((k) => (
-                        <th key={k}>{k === "gross" && !staff ? "Gross earnings" : label(k)}</th>
+                        <th key={k}>
+                          {k === "serial" ? "SI No." :
+                            k === "person" && staff ? "Employee ID & Name" :
+                              k === "dateOfBirth" ? "Date of Birth" :
+                                k === "gross" && !staff ? "Gross earnings" : label(k)}
+                        </th>
                       ))}
-                      {!reports && (admin || !attendance) && <th>Actions</th>}
+                      {(admin || !attendance) && <th>Actions</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -668,9 +737,9 @@ export default function Workspace({
                           </td>
                         )}
                         {columns.map((k) => (
-                          <td key={k}>{cell(r, k)}</td>
+                          <td key={k}>{k === "serial" ? index * size + i + 1 : cell(r, k)}</td>
                         ))}
-                        {!reports && (admin || !attendance) && <td className="actions">{actions(r)}</td>}
+                        {(admin || !attendance) && <td className="actions">{actions(r)}</td>}
                       </tr>
                     ))}
                   </tbody>

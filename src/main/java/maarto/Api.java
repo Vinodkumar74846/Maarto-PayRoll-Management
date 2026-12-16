@@ -98,6 +98,41 @@ class Reports {
     return csv(directory.attendance(query, true, true).items().stream().map(this::attendanceRow).toList());
   }
 
+  byte[] employeeCsv(Query query) {
+    return csv(
+      directory.employees(query, true).items().stream().map(profile -> {
+        var data = profile.data();
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("employeeId", data.code());
+        row.put("name", data.person());
+        row.put("email", data.email());
+        row.put("designation", data.designation());
+        row.put("department", data.department());
+        row.put("dateOfBirth", data.dateOfBirth());
+        row.put("joinedDate", data.joined());
+        row.put(
+          "accountStatus",
+          profile.deletedAt() == null ? profile.enabled() ? "ACTIVE" : "INACTIVE" : "DELETED"
+        );
+        row.put("area", data.area());
+        row.put("city", data.city());
+        row.put("pincode", data.pincode());
+        row.put("state", data.state());
+        row.put("bankName", data.bank());
+        row.put("bankAccountNumber", data.numberText());
+        row.put("ifsc", data.ifsc());
+        row.put("pan", data.pan());
+        row.put("uan", data.uan());
+        row.put("pfMemberId", data.member());
+        row.put("grossSalary", data.gross());
+        row.put("basicSalary", data.basic());
+        row.put("pfApplicable", data.applicable());
+        row.put("deletedAt", profile.deletedAt());
+        return row;
+      }).toList()
+    );
+  }
+
   private byte[] csv(List<Map<String, Object>> data) {
     require(!data.isEmpty(), "No rows to export");
     var output = new StringWriter();
@@ -163,8 +198,8 @@ class AdminApi {
   }
 
   @GetMapping("/dashboard")
-  Map<String, Object> dashboard(@RequestParam String period) {
-    return directory.dashboard(period);
+  Map<String, Object> dashboard() {
+    return directory.dashboard();
   }
 
   @PutMapping("/settings")
@@ -175,6 +210,11 @@ class AdminApi {
   @GetMapping("/employees")
   PageView<Profile> employees(@ParameterObject Query q) {
     return directory.employees(q);
+  }
+
+  @GetMapping("/employees/export")
+  ResponseEntity<byte[]> employeeExport(@ParameterObject Query q) {
+    return Download.file("employees.csv", "text/csv", reports.employeeCsv(q));
   }
 
   @GetMapping("/employees/options")
@@ -200,6 +240,16 @@ class AdminApi {
   @PatchMapping("/employees/{id}/status")
   Profile status(@PathVariable long id, @RequestParam boolean enabled) {
     return office.status(id, enabled);
+  }
+
+  @DeleteMapping("/employees/{id}")
+  Profile archive(@PathVariable long id) {
+    return office.archive(id);
+  }
+
+  @PostMapping("/employees/{id}/restore")
+  Profile restore(@PathVariable long id) {
+    return office.restore(id);
   }
 
   @GetMapping("/attendance")

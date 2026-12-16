@@ -187,18 +187,14 @@ function Login({ enter, manual }: { enter: (s: Session) => void; manual: () => v
   );
 }
 const icons: Record<string, string> = {
-  Overview: "grid",
+  Homepage: "grid",
   Employees: "people",
   Attendance: "calendar2-check",
-  Leave: "calendar2-week",
-  Payroll: "wallet2",
   Payslips: "file-earmark-text",
-  Reports: "bar-chart",
+  Notifications: "bell",
   Settings: "sliders",
-  Salary: "wallet2",
-  Profile: "person",
-  Help: "question-circle",
-  "Support Tickets": "inbox",
+  Support: "question-circle",
+  "Change Password": "key",
 };
 const slug = (name: string) => name.toLowerCase().replaceAll(" ", "-");
 function App() {
@@ -208,6 +204,20 @@ function App() {
   const path = useLocation().pathname.slice(1);
   const admin = session?.role === "ADMIN";
   const recovery = useRef<AbortController | null>(null);
+  useEffect(() => {
+    if (!session) return;
+    let timer = window.setTimeout(() => void logout(), 180_000);
+    const reset = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void logout(), 180_000);
+    };
+    const events = ["pointerdown", "pointermove", "keydown", "scroll", "touchstart", "click"];
+    events.forEach((event) => window.addEventListener(event, reset, true));
+    return () => {
+      window.clearTimeout(timer);
+      events.forEach((event) => window.removeEventListener(event, reset, true));
+    };
+  }, [session]);
   useEffect(() => {
     if (!shouldRestore) return;
     const controller = new AbortController();
@@ -222,55 +232,38 @@ function App() {
     });
     return () => controller.abort();
   }, []);
-  const [pending, setPending] = useState(0);
-  const supportPage = admin ? "Support Tickets" : "Help";
-  useEffect(() => {
-    if (!admin) return;
-    let active = true;
-    const update = () => {
-      if (!document.hidden) api.get<number>("/admin/tickets/count")
-        .then(({ data }) => { if (active) setPending(data); })
-        .catch(() => {});
-    };
-    update();
-    const timer = window.setInterval(update, 30000);
-    window.addEventListener("focus", update);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-      window.removeEventListener("focus", update);
-    };
-  }, [admin]);
+  const supportPage = "Support";
   const pages = session
     ? admin
-      ? ["Overview", "Employees", "Attendance", "Payroll", "Payslips", "Reports", supportPage, "Settings"]
-      : ["Overview", "Attendance", "Leave", "Salary", "Payslips", supportPage, "Profile"]
+      ? ["Homepage", "Employees", "Attendance", "Payslips", "Notifications", "Settings", supportPage, "Change Password"]
+      : ["Homepage", "Attendance", "Payslips", "Notifications", "Settings", supportPage, "Change Password"]
     : [];
-  const page = pages.find((x) => slug(x) === path) || "Overview";
+  const employeeId = admin && /^employees\/\d+$/.test(path) ? path.split("/")[1] : undefined;
+  const page = employeeId
+    ? "Employee Details"
+    : pages.find((x) => slug(x) === path) || "Homepage";
   return (
     <>
       {session ? (
         <div className={"shell " + (collapsed ? "fold" : "")}>
           <aside>
             <Brand />
-            <small>WORKSPACE</small>
             {pages.map((p) => (
               <NavLink
                 key={p}
                 title={p}
-                to={p === "Overview" ? "/" : "/" + slug(p)}
+                to={p === "Homepage" ? "/" : "/" + slug(p)}
                 onClick={() => {
                   if (innerWidth < 800) toggle(false);
                 }}
               >
                 <i className={"bi bi-" + icons[p]} />
                 <span>{p}</span>
-                {admin && p === supportPage && pending > 0 && <span className="ticket-count">{pending}</span>}
               </NavLink>
             ))}
             <button onClick={logout} title="Sign out">
               <i className="bi bi-box-arrow-left" />
-              <span>Sign out</span>
+              <span>Logout</span>
             </button>
           </aside>
           <div className="work">
@@ -278,22 +271,29 @@ function App() {
               <button aria-label="Toggle navigation" onClick={() => toggle(!collapsed)}>
                 <i className="bi bi-list" />
               </button>
-              <strong>Maarto Payroll Management</strong>
-              <NavLink className="support-link" to={"/" + slug(supportPage)} title={supportPage}
-                onClick={() => { if (innerWidth < 800) toggle(false); }}>
-                <i className={"bi bi-" + icons[supportPage]} /> {admin ? "Tickets" : "Help"}
-                {admin && pending > 0 && <span className="ticket-count">{pending}</span>}
-              </NavLink>
-              <span className="role">
-                <i className="bi bi-person-circle" /> {admin ? "Administrator" : "Employee"}
-              </span>
+              <strong>Maarto Private Limited</strong>
+              {admin && (
+                <NavLink
+                  className="support-link"
+                  to="/settings"
+                  title="Settings"
+                  onClick={() => {
+                    if (innerWidth < 800) toggle(false);
+                  }}
+                >
+                  <i className="bi bi-sliders" /> Settings
+                </NavLink>
+              )}
+              <button className="btn btn-light header-logout" onClick={logout}>
+                <i className="bi bi-box-arrow-right" /> Logout
+              </button>
             </header>
             {page === supportPage
-              ? <Support admin={admin} notify={notify} setPending={setPending} />
-              : <Workspace key={page} page={page} admin={admin} notify={notify} />}
+              ? <Support admin={admin} notify={notify} />
+              : <Workspace key={page} page={page} admin={admin} notify={notify} employeeId={employeeId} />}
             <nav className="mobile-nav" aria-label="Primary navigation">
               {pages.slice(0, 5).map((p) => (
-                <NavLink key={p} to={p === "Overview" ? "/" : "/" + p.toLowerCase()}>
+                <NavLink key={p} to={p === "Homepage" ? "/" : "/" + slug(p)}>
                   <i className={"bi bi-" + icons[p]} />
                   <span>{p}</span>
                 </NavLink>
@@ -304,7 +304,7 @@ function App() {
       ) : (
         <Login enter={enter} manual={() => recovery.current?.abort()} />
       )}
-      <PwaControls employee={session?.role === "EMPLOYEE"} notify={notify} />
+      <PwaControls />
       <PwaUpdateNotice notify={notify} />
       <Toast
         className="position-fixed bottom-0 end-0 m-3"

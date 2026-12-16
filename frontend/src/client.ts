@@ -61,12 +61,14 @@ export function restore(signal?: AbortSignal) {
   }, signal);
 }
 api.interceptors.request.use((c) => {
-  if (session && !c.url?.startsWith("/auth")) c.headers.Authorization = "Bearer " + session.access;
+  const changingPassword = c.url === "/auth/browser/change-password";
+  if (session && (!c.url?.startsWith("/auth") || changingPassword))
+    c.headers.Authorization = "Bearer " + session.access;
   return c;
 });
 api.interceptors.response.use(
   (r) => {
-    if (["/auth/browser/login", "/auth/browser/refresh"].includes(r.config.url ?? "")) {
+    if (["/auth/browser/login", "/auth/browser/refresh", "/auth/browser/change-password"].includes(r.config.url ?? "")) {
       const s = r.data;
       if (!["ADMIN", "EMPLOYEE"].includes(s?.role) ||
           typeof s.access !== "string" || !s.access) {
@@ -133,6 +135,15 @@ export async function logout() {
     session = null;
     location.replace("/");
   }
+}
+export async function changePassword(currentPassword: string, newPassword: string) {
+  const { data } = await api.post<Session>(
+    "/auth/browser/change-password",
+    { currentPassword, newPassword },
+    options,
+  );
+  remember(String(Date.now()));
+  return (session = data);
 }
 export async function download(url: string, name: string, params = {}) {
   const res = await api.get(url, { params, responseType: "blob" });

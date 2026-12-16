@@ -9,6 +9,7 @@
   background: #eff8f4;
 }
 .work .support-link + .role { margin-left: 4px; }
+.work .header-logout { margin-left: 0; }
 .ticket-count {
   background: #bb430b;
   color: white;

@@ -39,6 +39,7 @@ import org.springframework.web.server.ResponseStatusException;
 @org.springframework.context.annotation.Configuration
 @EnableMethodSecurity
 @EnableAsync
+@EnableScheduling
 @io.swagger.v3.oas.annotations.security.SecurityScheme(
   name = "bearer",
   type = SecuritySchemeType.HTTP,
@@ -110,6 +111,8 @@ class Security {
             "/v3/api-docs/**"
           )
           .permitAll()
+          .requestMatchers("/api/v1/notifications/**")
+          .hasAnyRole("ADMIN", "EMPLOYEE")
           .requestMatchers("/api/v1/admin/**")
           .hasRole("ADMIN")
           .requestMatchers("/api/v1/employee/**")
@@ -168,6 +171,11 @@ record Session(String access, String refresh, String role) {}
 record Secret(@NotBlank String token, String password) {}
 
 record EmailInput(@NotBlank @Email String email) {}
+
+record PasswordChange(
+  @NotBlank @Size(max = 72) String currentPassword,
+  @NotBlank @Size(min = 5, max = 72) String newPassword
+) {}
 
 @Service
 @Transactional
@@ -230,6 +238,20 @@ class IdentityService {
     account.blocked = 0;
     revoke(account);
     ledger.log("Admin changed password for account " + account.id);
+  }
+
+  Session changePassword(String currentPassword, String newPassword) {
+    var account = found(accounts.findById(current()));
+    if (!bcrypt.matches(currentPassword, account.hash)) throw new ResponseStatusException(
+      HttpStatus.BAD_REQUEST,
+      "Current password is incorrect"
+    );
+    account.hash = hash(newPassword);
+    account.failures = 0;
+    account.blocked = 0;
+    revoke(account);
+    ledger.log("Account changed password " + account.id);
+    return session(account);
   }
 
   void migrateDemoAdminCredentials(String oldEmail, String newEmail, String newPassword) {
@@ -414,6 +436,12 @@ class AuthController {
       }
     }
     return browserSession(null);
+  }
+
+  @PostMapping(value = "/browser/change-password", headers = "X-Maarto=1")
+  @org.springframework.security.access.prepost.PreAuthorize("isAuthenticated()")
+  ResponseEntity<?> browserChangePassword(@RequestBody @Valid PasswordChange input) {
+    return browserSession(identity.changePassword(input.currentPassword(), input.newPassword()));
   }
 
   @PostMapping("/refresh")

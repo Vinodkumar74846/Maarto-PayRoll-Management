@@ -4,6 +4,7 @@ import static java.math.BigDecimal.ZERO;
 import static maarto.Check.*;
 
 import jakarta.persistence.EntityManager;
+import java.math.BigDecimal;
 import java.time.YearMonth;
 import java.util.*;
 import java.util.function.Function;
@@ -33,12 +34,17 @@ class DirectoryService {
   }
 
   PageView<Profile> employees(Query q) {
-    return search(q, Employee.class, "Employee e", "e", false, false, false, Mapper::profile);
+    return employees(q, false);
+  }
+
+  PageView<Profile> employees(Query q, boolean export) {
+    return search(q, Employee.class, "Employee e", "e", false, false, export, Mapper::profile);
   }
 
   List<EmployeeOption> employeeOptions() {
     return db.createQuery(
-      "select new maarto.EmployeeOption(e.code, e.person, e.account.enabled) from Employee e order by e.code",
+      "select new maarto.EmployeeOption(e.code, e.person, e.account.enabled) from Employee e " +
+        "where e.deletedAt is null order by e.code",
       EmployeeOption.class
     ).getResultList();
   }
@@ -140,12 +146,20 @@ class DirectoryService {
       from += " and (locate(:term,lower(e.code))>0 or locate(:term,lower(e.person))>0)";
       args.put("term", q.q().strip().toLowerCase(Locale.ROOT));
     }
+    if (staff) {
+      if ("DELETED".equals(q.state())) {
+        from += " and e.deletedAt>:deletedCutoff";
+        args.put("deletedCutoff", EmployeeRetention.cutoff());
+      } else {
+        from += " and e.deletedAt is null";
+      }
+    }
     if (q.state() != null && !q.state().isBlank()) {
       if (pay) {
         from += " and p.state=:state";
         args.put("state", q.state());
       }
-      if (staff) {
+      if (staff && !"DELETED".equals(q.state())) {
         require(Set.of("ACTIVE", "INACTIVE").contains(q.state()), "Invalid account status");
         from += " and e.account.enabled=:active";
         args.put("active", q.state().equals("ACTIVE"));
@@ -175,51 +189,22 @@ class DirectoryService {
     return new PageView<>(data.getResultList().stream().map(mapper).toList(), count.getSingleResult());
   }
 
-  Map<String, Object> dashboard(String month) {
-    YearMonth end = period(month);
-    var trend = new ArrayList<Map<String, Object>>();
-    for (int i = 5; i >= 0; i--) {
-      String key = end.minusMonths(i).toString();
-      var sums = db
-        .createQuery(
-          "select sum(p.net),sum(p.gross),count(p) from Pay p where p.monthly.cycle.period=:month",
-          Object[].class
-        )
-        .setParameter("month", key)
-        .getSingleResult();
-      trend.add(
-        Map.of(
-          "period",
-          key,
-          "net",
-          Objects.requireNonNullElse(sums[0], ZERO),
-          "gross",
-          Objects.requireNonNullElse(sums[1], ZERO),
-          "count",
-          sums[2]
-        )
-      );
-    }
+  Map<String, Object> dashboard() {
+    YearMonth lastMonth = YearMonth.now().minusMonths(1);
+    BigDecimal paidLastMonth = db
+      .createQuery(
+        "select sum(p.net) from Pay p where p.monthly.cycle.period=:month and p.state='PAID'",
+        BigDecimal.class
+      )
+      .setParameter("month", lastMonth.toString())
+      .getSingleResult();
     return Map.of(
-      "trend",
-      trend,
-      "active",
-      db
-        .createQuery("select count(e) from Employee e where e.account.enabled=true", Long.class)
-        .getSingleResult(),
-      "attendance",
-      db
-        .createQuery("select count(m) from MonthEntry m where m.cycle.period=:month", Long.class)
-        .setParameter("month", month)
-        .getSingleResult(),
-      "drafts",
-      db
-        .createQuery(
-          "select count(p) from Pay p where p.monthly.cycle.period=:month and p.state='DRAFT'",
-          Long.class
-        )
-        .setParameter("month", month)
-        .getSingleResult()
+      "totalEmployees",
+      db.createQuery("select count(e) from Employee e where e.deletedAt is null", Long.class).getSingleResult(),
+      "salaryPaidLastMonth",
+      Objects.requireNonNullElse(paidLastMonth, ZERO),
+      "lastPaidMonth",
+      lastMonth.toString()
     );
   }
 }

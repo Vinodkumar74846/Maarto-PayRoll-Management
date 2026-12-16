@@ -101,7 +101,10 @@ class Department extends Row {
 class Employee extends Row {
 
   String code, person, designation, pan, uan, member;
-  LocalDate joined;
+  LocalDate joined, dateOfBirth;
+  String area, city, pincode, state;
+  Instant deletedAt;
+  boolean enabledBeforeDeletion = true;
 
   @ManyToOne
   Department department;

@@ -187,8 +187,8 @@ class PushNotifications {
 
 @RestController
 @Validated
-@RequestMapping("/api/v1/employee/notifications")
-@PreAuthorize("hasRole('EMPLOYEE')")
+@RequestMapping({ "/api/v1/notifications", "/api/v1/employee/notifications" })
+@PreAuthorize("hasAnyRole('ADMIN','EMPLOYEE')")
 class EmployeeNotificationsApi {
 
   private final PushNotifications notifications;

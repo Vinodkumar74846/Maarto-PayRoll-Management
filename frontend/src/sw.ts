@@ -30,7 +30,9 @@ registerRoute(
     // The worker updates its versioned HTML and assets together in the background.
     return cached;
   }, {
-    allowlist: [/^\/(?:index\.html|overview|employees|attendance|leave|payroll|payslips|reports|settings|salary|profile|help|support-tickets)?(?:\?|$)/],
+    allowlist: [
+      /^\/(?:index\.html|(?:employees(?:\/\d+)?|attendance|payslips|notifications|settings|support|change-password|overview|leave|payroll|reports|salary|profile|help|support-tickets))?\/?(?:\?.*)?$/,
+    ],
   }),
 );
 precacheAndRoute(self.__WB_MANIFEST);

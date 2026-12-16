@@ -19,8 +19,8 @@ function Status({ ticket }: { ticket: Ticket }) {
   return <span className={"ticket-status " + ticket.state}>{states[ticket.state]}</span>;
 }
 
-type Props = { admin: boolean; notify: (s: string) => void; setPending: (n: number) => void };
-export default function Support({ admin, notify, setPending }: Props) {
+type Props = { admin: boolean; notify: (s: string) => void };
+export default function Support({ admin, notify }: Props) {
   const base = admin ? "/admin/tickets" : "/employee/tickets";
   const [items, setItems] = useState<Ticket[]>(), [filter, setFilter] = useState("ALL");
   const [query, search] = useState(""), [refresh, reload] = useState(0);
@@ -37,7 +37,6 @@ export default function Support({ admin, notify, setPending }: Props) {
         const { data } = await api.get<Ticket[]>(base);
         if (!active) return;
         setItems(data);
-        if (admin) setPending(data.filter((t) => t.state !== "RESOLVED").length);
         warn("");
       } catch (e) {
         if (active) warn((e as Error).message);
@@ -48,7 +47,7 @@ export default function Support({ admin, notify, setPending }: Props) {
     const timer = window.setInterval(tick, 20000);
     window.addEventListener("focus", tick);
     return () => { active = false; clearInterval(timer); window.removeEventListener("focus", tick); };
-  }, [base, admin, refresh, setPending]);
+  }, [base, admin, refresh]);
 
   const latest = items?.find((t) => t.id === selected)?.version;
   useEffect(() => {
@@ -102,8 +101,7 @@ export default function Support({ admin, notify, setPending }: Props) {
     <main className="content support">
       <div className="bar title">
         <div>
-          <div className="kicker">{admin ? "Administration" : "Employee portal"}</div>
-          <h1>{admin ? "Support Tickets" : "Help"}</h1>
+          <h1>Support</h1>
         </div>
         {!admin && <button className="btn btn-primary" onClick={() => open("new")}>+ Raise ticket</button>}
       </div>

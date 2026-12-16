@@ -24,20 +24,48 @@ record Person(
   @NotBlank @Size(max = 120) String department,
   @NotBlank @Size(max = 120) String designation,
   @NotNull @PastOrPresent LocalDate joined,
+  @Past LocalDate dateOfBirth,
   @NotNull @Size(max = 30) String pan,
   @NotNull @Size(max = 30) String uan,
   @NotNull @Size(max = 50) String member,
   @NotNull @Size(max = 120) String bank,
   @NotNull @Size(max = 50) String numberText,
   @NotNull @Size(max = 20) String ifsc,
+  @Size(max = 120) String area,
+  @Size(max = 120) String city,
+  @Size(max = 20) String pincode,
+  @Size(max = 120) String state,
   @NotNull @Positive @Digits(integer = 13, fraction = 2) BigDecimal gross,
   @NotNull @PositiveOrZero @Digits(integer = 13, fraction = 2) BigDecimal basic,
   boolean applicable
-) {}
+) {
+  Person(
+    String code,
+    String person,
+    String email,
+    String department,
+    String designation,
+    LocalDate joined,
+    String pan,
+    String uan,
+    String member,
+    String bank,
+    String numberText,
+    String ifsc,
+    BigDecimal gross,
+    BigDecimal basic,
+    boolean applicable
+  ) {
+    this(
+      code, person, email, department, designation, joined, null, pan, uan, member, bank, numberText,
+      ifsc, "", "", "", "", gross, basic, applicable
+    );
+  }
+}
 
 record Edit(@Valid @NotNull Person data, String password, Long version) {}
 
-record Profile(long id, long version, boolean enabled, Person data) {}
+record Profile(long id, long version, boolean enabled, Instant deletedAt, Person data) {}
 
 final class EmployeeLimits {
 
@@ -65,6 +93,7 @@ class Mapper {
       e.id,
       e.version,
       e.account.enabled,
+      e.deletedAt,
       new Person(
         e.code,
         e.person,
@@ -72,12 +101,17 @@ class Mapper {
         e.department.label,
         e.designation,
         e.joined,
+        e.dateOfBirth,
         e.pan,
         e.uan,
         e.member,
         e.bank.bank,
         e.bank.numberText,
         e.bank.ifsc,
+        e.area,
+        e.city,
+        e.pincode,
+        e.state,
         e.salary.gross,
         e.salary.basic,
         e.salary.applicable
@@ -185,10 +219,38 @@ class Office {
 
   Profile status(long id, boolean enabled) {
     var e = found(staff.findById(id));
+    require(e.deletedAt == null, "Restore employee before changing account status");
     e.account.enabled = enabled;
     identity.revoke(e.account);
     e.updatedAt = Instant.now();
     ledger.log("Employee " + id + " active " + enabled);
+    staff.flush();
+    return Mapper.profile(e);
+  }
+
+  Profile archive(long id) {
+    var e = found(staff.findById(id));
+    require(e.deletedAt == null, "Employee is already in deleted history");
+    e.enabledBeforeDeletion = e.account.enabled;
+    e.account.enabled = false;
+    e.deletedAt = Instant.now();
+    identity.revoke(e.account);
+    ledger.log("Archived employee " + id);
+    staff.flush();
+    return Mapper.profile(e);
+  }
+
+  Profile restore(long id) {
+    var e = found(staff.findById(id));
+    require(e.deletedAt != null, "Employee is not in deleted history");
+    require(
+      e.deletedAt.isAfter(EmployeeRetention.cutoff()),
+      "The 3-month restore period has expired"
+    );
+    e.account.enabled = e.enabledBeforeDeletion;
+    e.deletedAt = null;
+    identity.revoke(e.account);
+    ledger.log("Restored employee " + id);
     staff.flush();
     return Mapper.profile(e);
   }
@@ -211,7 +273,9 @@ class Office {
       e.salary = new Salary();
       e.salary.employee = e;
       e.code = d.code();
+      e.enabledBeforeDeletion = true;
     } else {
+      require(e.deletedAt == null, "Restore employee before editing");
       require(Objects.equals(e.version, input.version()), "Reload employee before editing");
       require(e.code.equals(d.code()), "Employee code is permanent");
       String email = d.email().toLowerCase(Locale.ROOT);
@@ -224,6 +288,7 @@ class Office {
     e.person = d.person();
     e.designation = d.designation();
     e.joined = d.joined();
+    e.dateOfBirth = d.dateOfBirth();
     e.pan = d.pan();
     e.uan = d.uan();
     e.member = d.member();
@@ -235,6 +300,10 @@ class Office {
     e.bank.bank = d.bank();
     e.bank.numberText = d.numberText();
     e.bank.ifsc = d.ifsc();
+    e.area = Objects.requireNonNullElse(d.area(), "");
+    e.city = Objects.requireNonNullElse(d.city(), "");
+    e.pincode = Objects.requireNonNullElse(d.pincode(), "");
+    e.state = Objects.requireNonNullElse(d.state(), "");
     e.salary.gross = d.gross();
     e.salary.basic = d.basic();
     e.salary.applicable = d.applicable();

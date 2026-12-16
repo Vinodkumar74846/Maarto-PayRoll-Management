@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.time.Instant;
 import java.time.YearMonth;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,6 +39,9 @@ class WorkflowTest {
 
   @Autowired
   Months months;
+
+  @Autowired
+  EmployeeRetention employeeRetention;
 
   @Autowired
   Days days;
@@ -122,6 +126,111 @@ class WorkflowTest {
       .andExpect(jsonPath("$.messages[3].body").value("Attendance verified"));
     mvc.perform(post(mine + path + "/reply").header(auth, owner).contentType("application/json")
         .content("{\"version\":3,\"body\":\"test\"}")).andExpect(status().isConflict());
+  }
+
+  @Test
+  void employeeRecordsCanBeArchivedRestoredAndExported() throws Exception {
+    String root = "/api/v1/admin/",
+      admin = login("admin"),
+      employee = login("emp08@maarto.com"),
+      auth = "Authorization";
+    var listed = mvc.perform(get(root + "employees").header(auth, admin))
+      .andExpect(status().isOk())
+      .andReturn();
+    long employeeCount = json.readTree(listed.getResponse().getContentAsString()).path("total").asLong();
+    long id = 0;
+    for (var item : json.readTree(listed.getResponse().getContentAsString()).path("items")) {
+      if ("EMP008".equals(item.path("data").path("code").asText())) id = item.path("id").asLong();
+    }
+    assertTrue(id > 0);
+
+    mvc.perform(get(root + "employees/export").header(auth, admin))
+      .andExpect(status().isOk())
+      .andExpect(content().contentType("text/csv"))
+      .andExpect(content().string(org.hamcrest.Matchers.containsString("EMP008")));
+
+    mvc.perform(delete(root + "employees/" + id).header(auth, admin))
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.enabled").value(false))
+      .andExpect(jsonPath("$.deletedAt").isNotEmpty());
+    mvc.perform(get("/api/v1/employee/profile").header(auth, employee)).andExpect(status().isUnauthorized());
+    mvc.perform(get(root + "employees").header(auth, admin))
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.total").value(employeeCount - 1));
+    mvc.perform(get(root + "employees?state=DELETED").header(auth, admin))
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.items[0].data.code").value("EMP008"));
+
+    mvc.perform(post(root + "employees/" + id + "/restore").header(auth, admin))
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.enabled").value(true))
+      .andExpect(jsonPath("$.deletedAt").doesNotExist());
+    String restored = login("emp08@maarto.com");
+    mvc.perform(get("/api/v1/employee/profile").header(auth, restored))
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.data.code").value("EMP008"));
+    mvc.perform(get(root + "dashboard?period=2024-06").header(auth, admin))
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.totalEmployees").value(employeeCount))
+      .andExpect(jsonPath("$.salaryPaidLastMonth").isNumber());
+  }
+
+  @Test
+  void expiredEmployeeArchiveIsPermanentlyPurged() throws Exception {
+    String root = "/api/v1/admin/",
+      admin = login("admin"),
+      auth = "Authorization",
+      email = "retention-" + System.nanoTime() + "@example.test";
+    var input = (ObjectNode) json.readTree("""
+      {
+        "password":"Secret123",
+        "data":{
+          "code":"RETENTION_TEST",
+          "person":"Retention Test",
+          "email":"placeholder@example.test",
+          "department":"Quality",
+          "designation":"Tester",
+          "joined":"2024-01-01",
+          "dateOfBirth":"1995-02-03",
+          "pan":"",
+          "uan":"",
+          "member":"",
+          "bank":"",
+          "numberText":"",
+          "ifsc":"",
+          "area":"Central",
+          "city":"Pune",
+          "pincode":"411001",
+          "state":"Maharashtra",
+          "gross":18000,
+          "basic":9000,
+          "applicable":false
+        }
+      }
+      """);
+    ((ObjectNode) input.path("data")).put("email", email);
+    var created = mvc.perform(post(root + "employees").header(auth, admin)
+        .contentType("application/json").content(json.writeValueAsString(input)))
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.data.dateOfBirth").value("1995-02-03"))
+      .andExpect(jsonPath("$.data.area").value("Central"))
+      .andExpect(jsonPath("$.data.city").value("Pune"))
+      .andExpect(jsonPath("$.data.pincode").value("411001"))
+      .andExpect(jsonPath("$.data.state").value("Maharashtra"))
+      .andReturn();
+    long id = json.readTree(created.getResponse().getContentAsString()).path("id").asLong();
+
+    mvc.perform(delete(root + "employees/" + id).header(auth, admin)).andExpect(status().isOk());
+    jdbc.update(
+      "update employees set deleted_at=? where id=?",
+      java.sql.Timestamp.from(Instant.now().atZone(java.time.ZoneOffset.UTC).minusMonths(4).toInstant()),
+      id
+    );
+    employeeRetention.purgeExpired();
+
+    assertEquals(0, jdbc.queryForObject("select count(*) from employees where id=?", Integer.class, id));
+    assertEquals(0, jdbc.queryForObject("select count(*) from users where email=?", Integer.class, email));
+    mvc.perform(get(root + "employees/" + id).header(auth, admin)).andExpect(status().isNotFound());
   }
 
   @Test
@@ -217,8 +326,11 @@ class WorkflowTest {
     mvc.perform(post(action + "approve?version=0").header(auth, admin)).andExpect(status().isOk());
     mvc.perform(get(pdf).header(auth, employee)).andExpect(status().isNotFound());
     mvc.perform(post(action + "publish?version=1").header(auth, admin)).andExpect(status().isOk());
-    mvc.perform(get(root+"dashboard?period=2024-06").header(auth,admin))
-      .andExpect(status().isOk()).andExpect(jsonPath("$.trend[5].net").value(16560.0));
+    mvc.perform(get(root + "dashboard").header(auth, admin))
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.totalEmployees").value(8))
+      .andExpect(jsonPath("$.salaryPaidLastMonth").isNumber())
+      .andExpect(jsonPath("$.trend").doesNotExist());
     mvc.perform(get(root+"payroll?period=2024-06&q=jai&sort=net&size=1").header(auth,admin))
       .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].state").value("PUBLISHED"));
     mvc.perform(get(user+"salary?period=2024-06").header(auth,employee))
