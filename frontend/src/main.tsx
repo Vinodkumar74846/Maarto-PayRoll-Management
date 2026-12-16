@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, NavLink, useLocation } from "react-router-dom";
 import { useForm } from "react-hook-form";
-import { Toast, Spinner } from "react-bootstrap";
-import { api, checkLoginService, signIn, restore, shouldRestore, logout, type Session } from "./client";
+import { Toast } from "react-bootstrap";
+import { api, signIn, restore, shouldRestore, logout, type Session } from "./client";
 import { isAxiosError } from "axios";
 import { PwaControls, PwaUpdateNotice } from "./Pwa";
 import Workspace from "./Workspace";
@@ -36,15 +36,6 @@ function Login({ enter, manual }: { enter: (s: Session) => void; manual: () => v
     formState: { isSubmitting },
   } = useForm();
   const token = new URLSearchParams(location.hash.slice(1)).get("reset");
-  const [waiting, setWaiting] = useState(false);
-  useEffect(() => {
-    if (!isSubmitting) {
-      setWaiting(false);
-      return;
-    }
-    const timer = window.setTimeout(() => setWaiting(true), 2500);
-    return () => window.clearTimeout(timer);
-  }, [isSubmitting]);
   const [mode, change] = useState(token ? "reset" : "login"),
     [visible, show] = useState(false),
     [note, tell] = useState("");
@@ -65,14 +56,11 @@ function Login({ enter, manual }: { enter: (s: Session) => void; manual: () => v
         change("login");
       }
     } catch (e) {
-      if (mode === "login" && isAxiosError(e) && e.response?.status === 504) {
-        tell("Sign-in timed out (HTTP 504). Checking if the server is ready…");
-        tell(await checkLoginService()
-          ? "The server is responding again. Please sign in again."
-          : "Sign-in timed out (HTTP 504). Ask your administrator to check the Render service.");
-      } else {
-        tell((e as Error).message);
-      }
+      tell(
+        mode === "login" && isAxiosError(e) && e.response?.status === 504
+          ? "Sign-in service is temporarily unavailable."
+          : (e as Error).message,
+      );
     }
   });
   return (
@@ -174,9 +162,7 @@ function Login({ enter, manual }: { enter: (s: Session) => void; manual: () => v
             </button>
           )}
           <button className="btn btn-primary w-100 mt-4" disabled={isSubmitting}>
-            {isSubmitting ? (
-              <Spinner size="sm" />
-            ) : mode === "login" ? (
+            {mode === "login" ? (
               "Sign in"
             ) : mode === "forgot" ? (
               "Send reset link"
@@ -189,11 +175,6 @@ function Login({ enter, manual }: { enter: (s: Session) => void; manual: () => v
             <button type="button" className="link mt-3" onClick={() => change("login")}>
               Back to sign in
             </button>
-          )}
-          {waiting && isSubmitting && !note && (
-            <div role="status" className="note">
-              Connecting to Maarto… The server may take a minute to wake up. Keep this page open.
-            </div>
           )}
           {note && (
             <div role="alert" className="note">

@@ -1,14 +1,6 @@
 import axios from "axios";
 export type Session = { role: "ADMIN" | "EMPLOYEE"; access: string };
 export const api = axios.create({ baseURL: "/api/v1" });
-export async function checkLoginService() {
-  try {
-    const { data } = await axios.get("/api/health", { timeout: 30000, params: { t: Date.now() } });
-    return data?.status === "UP";
-  } catch {
-    return false;
-  }
-}
 let session: Session | null = null;
 let rotating: Promise<void> | undefined;
 const marker = "maarto.signin";
@@ -114,7 +106,7 @@ api.interceptors.response.use(
       if (status === 429) throw Error(data?.message || "Too many sign-in attempts. Please wait before trying again.");
       if (status >= 500) {
         if (status === 504) throw error;
-        throw Error(`Sign-in service unavailable (HTTP ${status}). Try again in a minute.`);
+        throw Error(`Sign-in service temporarily unavailable (HTTP ${status}).`);
       }
       if (status === 401 && typeof data === "string" && /<html\b/i.test(data))
         throw Error("The hosting service requires access (HTTP 401). Open the published site and check your site access.");
@@ -122,11 +114,11 @@ api.interceptors.response.use(
       if (!status) {
         if (!navigator.onLine) throw Error("You are offline. Reconnect before signing in.");
         if (error.code === "ECONNABORTED" || error.code === "ETIMEDOUT")
-          throw Error("Sign-in timed out. Please try again in a minute.");
-        throw Error("No response from the sign-in service. Check your connection and site address.");
+          throw Error("Sign-in service is temporarily unavailable.");
+        throw Error("Cannot connect to the sign-in service.");
       }
     }
-    throw Error(data?.message || (status ? `Request failed (HTTP ${status}).` : "Unable to reach Maarto. Please retry."));
+    throw Error(data?.message || (status ? `Request failed (HTTP ${status}).` : "Cannot connect to Maarto."));
   },
 );
 export async function logout() {
