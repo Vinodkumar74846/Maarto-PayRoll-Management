@@ -17,6 +17,8 @@ The app checks for a new service-worker release hourly and offers a reload promp
 
 Employee browsers can optionally enable push notifications for newly published payslips. Push payloads contain only a generic message, never employee names, salary amounts or payslip data. To configure push, generate a VAPID key pair with `npx --yes web-push generate-vapid-keys`, put its public and private keys in the deployment secret store as `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`, and set `VAPID_SUBJECT` to a valid `mailto:` address or HTTPS contact URL. The private key must remain server-side. If the VAPID keys are blank, the app continues to work and the notification control is hidden. Push subscriptions are stored against the signed-in employee account; the API accepts only HTTPS endpoints from supported browser push providers.
 
+Administrators can send an announcement to one active employee or all active employees, with an optional image attachment up to 3 MB. Employees can read their announcements in the Notifications page; browser push delivers an alert to subscribed devices when push is configured. Announcements and recipient read status are stored in the database and purged with the employee's linked data after the three-month archive period.
+
 For production, terminate TLS at a trusted HTTPS reverse proxy in front of the Compose frontend's loopback port. Set `APP_ORIGIN` to the exact public HTTPS origin (scheme, hostname and optional port, no trailing slash), keep the backend and database private, and allow secure-context service workers/notifications through the proxy. The `.env` VAPID private key and the existing database/JWT secrets must be injected through a protected secret store.
 
 ## Employee help and support tickets

@@ -15,7 +15,7 @@ record Query(String period, String q, String state, String sort, Integer page, I
 
 record PageView<T>(List<T> items, long total) {}
 
-record EmployeeOption(String code, String person, boolean enabled) {}
+record EmployeeOption(long id, String code, String person, boolean enabled) {}
 
 record EmployeeMonth(String period, Attendance attendance, Result payroll) {}
 
@@ -43,7 +43,7 @@ class DirectoryService {
 
   List<EmployeeOption> employeeOptions() {
     return db.createQuery(
-      "select new maarto.EmployeeOption(e.code, e.person, e.account.enabled) from Employee e " +
+      "select new maarto.EmployeeOption(e.id, e.code, e.person, e.account.enabled) from Employee e " +
         "where e.deletedAt is null order by e.code",
       EmployeeOption.class
     ).getResultList();

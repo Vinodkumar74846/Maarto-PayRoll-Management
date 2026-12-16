@@ -488,7 +488,9 @@ export default function Workspace({
     return (
       <main className="content">
         <div className="bar title"><h1>{page}</h1></div>
-        {notifications ? <NotificationSettings notify={notify} /> : <PasswordSettings notify={notify} />}
+        {notifications
+          ? <NotificationSettings admin={admin} notify={notify} />
+          : <PasswordSettings notify={notify} />}
       </main>
     );
   }

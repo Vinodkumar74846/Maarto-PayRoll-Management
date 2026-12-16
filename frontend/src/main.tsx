@@ -17,14 +17,29 @@ import "@fontsource/inter/latin-600.css";
 import "@fontsource/montserrat/latin-700.css";
 import "./style.css";
 
+function BrandMark() {
+  return (
+    <svg className="brand-symbol" width="36" height="36" viewBox="0 0 40 40" aria-hidden="true">
+      <path fill="#f56421" d="M1 32V8h7l12 14L32 8h7v24h-8V20L20 33 9 20v12Z" />
+      <path fill="#159163" d="M13 7h14l-7 9Z" />
+    </svg>
+  );
+}
+
 function Brand() {
   return (
     <div className="brand">
-      <svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true">
-        <path fill="#f56421" d="M1 32V8h7l12 14L32 8h7v24h-8V20L20 33 9 20v12Z" />
-        <path fill="#159163" d="M13 7h14l-7 9Z" />
-      </svg>
+      <BrandMark />
       <span>Maarto</span>
+    </div>
+  );
+}
+
+function SidebarBrand() {
+  return (
+    <div className="brand sidebar-brand">
+      <img src="/icons/maarto-wordmark.png" alt="Maarto" />
+      <BrandMark />
     </div>
   );
 }
@@ -247,7 +262,7 @@ function App() {
       {session ? (
         <div className={"shell " + (collapsed ? "fold" : "")}>
           <aside>
-            <Brand />
+            <SidebarBrand />
             {pages.map((p) => (
               <NavLink
                 key={p}

@@ -121,6 +121,17 @@ label .form-select {
   font-size: 26px;
   letter-spacing: -1.4px;
 }
+.sidebar-brand {
+  min-height: 44px;
+}
+.sidebar-brand img {
+  display: block;
+  width: min(176px, 100%);
+  height: auto;
+}
+.sidebar-brand .brand-symbol {
+  display: none;
+}
 .login {
   display: grid;
   grid-template-columns: 46% auto;
@@ -299,6 +310,12 @@ aside {
 }
 aside .brand {
   padding-left: 8px;
+}
+.fold aside .sidebar-brand img {
+  display: none;
+}
+.fold aside .sidebar-brand .brand-symbol {
+  display: block;
 }
 aside > small {
   margin: 40px 14px 8px;
@@ -589,6 +606,79 @@ footer {
 }
 .password-settings {
   max-width: 760px;
+}
+.notification-page {
+  display: grid;
+  gap: 18px;
+  max-width: 1100px;
+}
+.announcement-composer,
+.notification-inbox,
+.notification-settings {
+  min-width: 0;
+}
+.announcement-form {
+  display: grid;
+  gap: 16px;
+  max-width: 760px;
+}
+.announcement-form label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.announcement-form .form-control,
+.announcement-form .form-select {
+  margin-top: 0;
+}
+.announcement-list {
+  display: grid;
+  gap: 12px;
+}
+.announcement-card {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+.announcement-card.unread {
+  border-left: 4px solid var(--orange);
+  background: #fffaf7;
+}
+.announcement-heading {
+  justify-content: space-between;
+}
+.announcement-heading h4 {
+  margin: 0;
+}
+.announcement-body {
+  margin: 12px 0 6px;
+  white-space: pre-wrap;
+}
+.announcement-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 10px;
+}
+.announcement-preview {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.announcement-image {
+  display: block;
+  width: auto;
+  max-width: min(100%, 520px);
+  max-height: 420px;
+  object-fit: contain;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.empty-notifications {
+  margin: 0;
+  padding: 18px 0 4px;
 }
 .empty {
   text-align: center;

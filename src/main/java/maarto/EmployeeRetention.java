@@ -43,6 +43,11 @@ class EmployeeRetention {
         "or author_id in (select account_id from employees where id=:employeeId)",
       employeeId
     );
+    delete("delete from admin_announcement_recipients where employee_id=:employeeId", employeeId);
+    db.createNativeQuery(
+      "delete from admin_announcements where not exists " +
+        "(select 1 from admin_announcement_recipients r where r.announcement_id=admin_announcements.id)"
+    ).executeUpdate();
     delete("delete from support_tickets where employee_id=:employeeId", employeeId);
     delete(
       "delete from push_subscriptions where account_id in (select account_id from employees where id=:employeeId)",

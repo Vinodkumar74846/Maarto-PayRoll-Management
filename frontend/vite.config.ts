@@ -9,7 +9,7 @@ export default defineConfig({
       filename: "sw.ts",
       injectRegister: false,
       registerType: "prompt",
-      includeAssets: ["icons/maarto.svg", "icons/apple-touch-icon.png"],
+      includeAssets: ["icons/maarto.svg", "icons/maarto-wordmark.png", "icons/apple-touch-icon.png"],
       manifest: {
         name: "Maarto Payroll Management",
         short_name: "Maarto Payroll",

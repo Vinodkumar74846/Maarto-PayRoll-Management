@@ -2,9 +2,10 @@ package maarto;
 
 import static maarto.Check.*;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.Security;
 import java.util.Base64;
@@ -44,6 +45,8 @@ record PushStatus(boolean supported, boolean subscribed, String publicKey) {}
 
 record PayslipPublished(long accountId) {}
 
+record BrowserPush(String title, String body, String url) {}
+
 @Service
 class PushNotifications {
 
@@ -54,11 +57,9 @@ class PushNotifications {
     "web.push.apple.com",
     "notify.windows.com"
   );
-  private static final String PAYSLIP_MESSAGE =
-    "{\"title\":\"Maarto Payroll\",\"body\":\"A new payslip is available. Sign in to view it.\",\"url\":\"/payslips\"}";
-
   private final Accounts accounts;
   private final PushSubscriptions subscriptions;
+  private final ObjectMapper json;
   private final String publicKey;
   private final PushService push;
 
@@ -71,12 +72,14 @@ class PushNotifications {
   PushNotifications(
     Accounts accounts,
     PushSubscriptions subscriptions,
+    ObjectMapper json,
     @Value("${app.push.vapid-public-key:}") String publicKey,
     @Value("${app.push.vapid-private-key:}") String privateKey,
     @Value("${app.push.subject:mailto:admin@maarto.com}") String subject
   ) throws GeneralSecurityException {
     this.accounts = accounts;
     this.subscriptions = subscriptions;
+    this.json = json;
     this.publicKey = publicKey.strip();
     String privateValue = privateKey.strip();
     if (this.publicKey.isEmpty() != privateValue.isEmpty()) {
@@ -155,15 +158,36 @@ class PushNotifications {
   @Async
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
   public void onPayslipPublished(PayslipPublished event) {
-    if (push == null || accounts.findById(event.accountId()).filter(account -> account.enabled).isEmpty()) return;
-    List<PushSubscription> devices = subscriptions.findByAccountId(event.accountId());
+    deliver(
+      event.accountId(),
+      "Maarto Payroll",
+      "A new payslip is available. Sign in to view it.",
+      "/payslips"
+    );
+  }
+
+  @Async
+  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+  public void onAnnouncementPushed(AnnouncementPushed event) {
+    deliver(event.accountId(), event.title(), event.body(), "/notifications");
+  }
+
+  private void deliver(long accountId, String title, String body, String url) {
+    if (push == null || accounts.findById(accountId).filter(account -> account.enabled).isEmpty()) return;
+    List<PushSubscription> devices = subscriptions.findByAccountId(accountId);
+    byte[] payload;
+    try {
+      payload = json.writeValueAsBytes(new BrowserPush(title, shorten(body), url));
+    } catch (JsonProcessingException ex) {
+      throw new IllegalStateException("Could not encode a browser notification", ex);
+    }
     for (var device : devices) {
       try {
         var notification = new Notification(
           device.endpoint,
           Utils.loadPublicKey(device.p256dh),
           Base64.getUrlDecoder().decode(device.auth),
-          PAYSLIP_MESSAGE.getBytes(StandardCharsets.UTF_8),
+          payload,
           86400
         );
         HttpResponse response = push.send(notification);
@@ -176,12 +200,18 @@ class PushNotifications {
         }
       } catch (InterruptedException ex) {
         Thread.currentThread().interrupt();
-        org.slf4j.LoggerFactory.getLogger(PushNotifications.class).warn("Payslip push delivery was interrupted");
+        org.slf4j.LoggerFactory.getLogger(PushNotifications.class).warn("Browser push delivery was interrupted");
         return;
       } catch (GeneralSecurityException | IOException | JoseException | ExecutionException ex) {
-        org.slf4j.LoggerFactory.getLogger(PushNotifications.class).warn("Payslip push delivery failed");
+        org.slf4j.LoggerFactory.getLogger(PushNotifications.class).warn("Browser push delivery failed");
       }
     }
+  }
+
+  private static String shorten(String body) {
+    int points = body.codePointCount(0, body.length());
+    if (points <= 300) return body;
+    return body.substring(0, body.offsetByCodePoints(0, 299)) + "…";
   }
 }
 

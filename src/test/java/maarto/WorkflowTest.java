@@ -12,6 +12,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.mock.web.MockPart;
 import org.springframework.test.context.*;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -220,6 +223,18 @@ class WorkflowTest {
       .andReturn();
     long id = json.readTree(created.getResponse().getContentAsString()).path("id").asLong();
 
+    MockPart announcement = new MockPart(
+      "announcement",
+      json.writeValueAsBytes(new AnnouncementDraft("Retention test", "This message should expire.", false, id))
+    );
+    announcement.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+    var sent = mvc.perform(
+      multipart("/api/v1/admin/notifications").part(announcement).header(auth, admin)
+    )
+      .andExpect(status().isOk())
+      .andReturn();
+    long announcementId = json.readTree(sent.getResponse().getContentAsString()).path("id").asLong();
+
     mvc.perform(delete(root + "employees/" + id).header(auth, admin)).andExpect(status().isOk());
     jdbc.update(
       "update employees set deleted_at=? where id=?",
@@ -230,7 +245,109 @@ class WorkflowTest {
 
     assertEquals(0, jdbc.queryForObject("select count(*) from employees where id=?", Integer.class, id));
     assertEquals(0, jdbc.queryForObject("select count(*) from users where email=?", Integer.class, email));
+    assertEquals(
+      0,
+      jdbc.queryForObject(
+        "select count(*) from admin_announcement_recipients where announcement_id=?",
+        Integer.class,
+        announcementId
+      )
+    );
+    assertEquals(
+      0,
+      jdbc.queryForObject("select count(*) from admin_announcements where id=?", Integer.class, announcementId)
+    );
     mvc.perform(get(root + "employees/" + id).header(auth, admin)).andExpect(status().isNotFound());
+  }
+
+  @Test
+  void adminsCanTargetAnnouncementsAndEmployeesOnlySeeTheirOwn() throws Exception {
+    String admin = login("admin"),
+      employee = login("emp08@maarto.com"),
+      otherEmployee = login("emp01@maarto.com"),
+      auth = "Authorization",
+      root = "/api/v1/admin/notifications";
+    long employeeId = 0;
+    for (var item : json.readTree(
+      mvc.perform(get("/api/v1/admin/employees").header(auth, admin))
+        .andExpect(status().isOk())
+        .andReturn()
+        .getResponse()
+        .getContentAsString()
+    ).path("items")) {
+      if ("EMP008".equals(item.path("data").path("code").asText())) employeeId = item.path("id").asLong();
+    }
+    assertTrue(employeeId > 0);
+
+    byte[] svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"/>".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    MockPart targeted = new MockPart(
+      "announcement",
+      json.writeValueAsBytes(new AnnouncementDraft("Schedule update", "Please review the new schedule.", false, employeeId))
+    );
+    targeted.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+    var sent = mvc.perform(
+      multipart(root)
+        .part(targeted)
+        .file(new MockMultipartFile("image", "schedule.svg", "image/svg+xml", svg))
+        .header(auth, admin)
+    )
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.recipientCount").value(1))
+      .andReturn();
+    long notificationId = json.readTree(sent.getResponse().getContentAsString()).path("id").asLong();
+
+    mvc.perform(get("/api/v1/notifications/inbox").header(auth, employee))
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.unreadCount").value(1))
+      .andExpect(jsonPath("$.items[0].title").value("Schedule update"))
+      .andExpect(jsonPath("$.items[0].body").value("Please review the new schedule."))
+      .andExpect(jsonPath("$.items[0].hasImage").value(true));
+    mvc.perform(get("/api/v1/notifications/inbox").header(auth, otherEmployee))
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.items.length()").value(0));
+    mvc.perform(get("/api/v1/notifications/inbox/" + notificationId + "/image").header(auth, employee))
+      .andExpect(status().isOk())
+      .andExpect(content().contentType("image/svg+xml"))
+      .andExpect(content().bytes(svg));
+    mvc.perform(get("/api/v1/notifications/inbox/" + notificationId + "/image").header(auth, otherEmployee))
+      .andExpect(status().isNotFound());
+    mvc.perform(post("/api/v1/notifications/inbox/" + notificationId + "/read").header(auth, employee))
+      .andExpect(status().isNoContent());
+    mvc.perform(get("/api/v1/notifications/inbox").header(auth, employee))
+      .andExpect(jsonPath("$.unreadCount").value(0));
+
+    MockPart broadcast = new MockPart(
+      "announcement",
+      json.writeValueAsBytes(new AnnouncementDraft("Office update", "All active employees are included.", true, null))
+    );
+    broadcast.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+    int activeEmployees = json.readTree(
+      mvc.perform(get("/api/v1/admin/employees/options").header(auth, admin))
+        .andExpect(status().isOk())
+        .andReturn()
+        .getResponse()
+        .getContentAsString()
+    ).size();
+    mvc.perform(multipart(root).part(broadcast).header(auth, admin))
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.recipientCount").value(activeEmployees));
+    mvc.perform(get("/api/v1/notifications/inbox").header(auth, otherEmployee))
+      .andExpect(jsonPath("$.items.length()").value(1))
+      .andExpect(jsonPath("$.items[0].title").value("Office update"));
+    mvc.perform(multipart(root).part(broadcast).header(auth, employee))
+      .andExpect(status().isForbidden());
+
+    MockPart invalidDraft = new MockPart(
+      "announcement",
+      json.writeValueAsBytes(new AnnouncementDraft("Invalid attachment", "No files.", false, employeeId))
+    );
+    invalidDraft.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+    mvc.perform(
+      multipart(root)
+        .part(invalidDraft)
+        .file(new MockMultipartFile("image", "notes.txt", "text/plain", "not an image".getBytes()))
+        .header(auth, admin)
+    ).andExpect(status().isUnprocessableEntity());
   }
 
   @Test
