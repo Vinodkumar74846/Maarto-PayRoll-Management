@@ -207,6 +207,10 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
           });
         else if (action === "Delete")
           await api.delete("/admin/employees/" + row.id);
+        else if (action === "Delete permanently")
+          await api.delete("/admin/employees/" + row.id + "/permanent", {
+            params: { version: row.version, confirmCode: values.confirmCode },
+          });
         else if (action === "Restore")
           await api.post("/admin/employees/" + row.id + "/restore");
         else
@@ -215,7 +219,7 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
           });
       } else if (kind === "Employees") {
         const { password, confirmPassword, ...data } = values;
-        if (password !== confirmPassword && (password || !edit)) {
+        if ((password || "") !== (confirmPassword || "")) {
           fail("Password and confirmation do not match.");
           return;
         }
@@ -248,7 +252,7 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
         close();
         return;
       }
-      done(["Calculate", "Batch"].includes(kind) ? "Draft created. Review in Payroll." : "Changes saved.");
+      done(["Calculate", "Batch"].includes(kind) ? "Draft created. Review in Payslips." : "Changes saved.");
     } catch (e) {
       fail((e as Error).message);
     }
@@ -287,7 +291,7 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
           <>
             <p>Delete attendance for <strong>{row.person} ({row.code})</strong> for <strong>{row.period}</strong>?</p>
             <p>This permanently removes the monthly entry and its daily records. Archived payslips are kept.</p>
-            <p>For a correction, choose Reopen in Payroll first, then edit attendance or delete and re-enter it. Paid months are locked.</p>
+            <p>For a correction, choose Reopen in Payslips first, then edit attendance or delete and re-enter it. Paid months are locked.</p>
           </>
         )}
         {kind === "Preview" && <Breakdown row={row} />}
@@ -295,7 +299,9 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
           <p>
             {row.data.person || row.data.employee.person} · {row.data.code || row.data.attendance.period}
             <br />
-            {action === "Delete"
+            {action === "Delete permanently"
+              ? "This immediately removes the employee, account, attendance, payroll, payslips and support history. This cannot be undone."
+              : action === "Delete"
               ? "This moves the employee to deleted history for 3 months. You can restore the employee during that period; after it expires, the employee and linked records are permanently removed."
               : action === "Restore"
                 ? "Restore this employee and their previous account status?"
@@ -305,6 +311,11 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
                     ? "Paid records cannot be reopened. Continue?"
                     : "Confirm this action?"}
           </p>
+        )}
+        {action === "Delete permanently" && (
+          <label>Type {row.data.code} to permanently delete this employee
+            <input form="editor" className="form-control" autoComplete="off" required {...register("confirmCode")} />
+          </label>
         )}
         {kind === "Import" && (
           <>
@@ -380,6 +391,7 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
                     ? "month"
                     : ["joined", "dateOfBirth", "payDate"].includes(k)
                       ? "date"
+                      : k === "confirmPassword" ? "password"
                       : ["email", "password"].includes(k)
                         ? k
                         : "text";
@@ -443,14 +455,7 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
                         k,
                         num
                           ? { valueAsNumber: true }
-                          : k === "confirmPassword"
-                            ? {
-                                validate: (value: string) =>
-                                  (!value && edit && !watch("password")) ||
-                                  value === watch("password") ||
-                                  "Password and confirmation do not match.",
-                              }
-                            : {},
+                          : {},
                       )}
                     />
                   )}
@@ -477,10 +482,10 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
         </button>
         {(kind !== "Preview" || row.state !== "DRAFT") && (
           <button
-            className={deleting ? "btn btn-danger" : "btn btn-primary"}
+            className={deleting || action === "Delete permanently" ? "btn btn-danger" : "btn btn-primary"}
             type="submit"
             form="editor"
-            disabled={isSubmitting || (kind === "Import" && !file) ||
+            disabled={isSubmitting || (action === "Delete permanently" && watch("confirmCode") !== row.data.code) || (kind === "Import" && !file) ||
               (kind === "Attendance" && (!schedule || !!invalid || !dialog.options.some((o: Row) => o.code === code && o.enabled)))}
           >
             {isSubmitting ? (

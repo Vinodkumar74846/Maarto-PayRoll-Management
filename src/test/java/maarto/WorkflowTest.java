@@ -64,6 +64,7 @@ class WorkflowTest {
     var response = mvc
       .perform(
         post("/api/v1/auth/login")
+          .with(request -> { request.setRemoteAddr("client-" + username.hashCode()); return request; })
           .contentType("application/json")
           .content("{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}")
       )
@@ -75,7 +76,7 @@ class WorkflowTest {
   @Test
   void browserRoutesForwardToTheAppWithoutExposingPayroll() throws Exception {
     for (String path : WebPages.PATHS)
-      mvc.perform(get(path)).andExpect(forwardedUrl("/index.html"));
+      mvc.perform(get(path, 42)).andExpect(forwardedUrl("/index.html"));
     mvc.perform(get("/api/v1/employee/profile")).andExpect(status().isUnauthorized());
   }
 
@@ -178,8 +179,9 @@ class WorkflowTest {
       .andExpect(jsonPath("$.salaryPaidLastMonth").isNumber());
   }
 
-  @Test
-  void expiredEmployeeArchiveIsPermanentlyPurged() throws Exception {
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+  void employeeArchiveIsPermanentlyPurged(boolean manual) throws Exception {
     String root = "/api/v1/admin/",
       admin = login("admin"),
       auth = "Authorization",
@@ -235,13 +237,23 @@ class WorkflowTest {
       .andReturn();
     long announcementId = json.readTree(sent.getResponse().getContentAsString()).path("id").asLong();
 
-    mvc.perform(delete(root + "employees/" + id).header(auth, admin)).andExpect(status().isOk());
-    jdbc.update(
+    String permanent = root + "employees/" + id + "/permanent?confirmCode=RETENTION_TEST&version=";
+    mvc.perform(delete(permanent + 0).header(auth, admin)).andExpect(status().is4xxClientError());
+    var archived = mvc.perform(delete(root + "employees/" + id).header(auth, admin)).andExpect(status().isOk()).andReturn();
+    long version = json.readTree(archived.getResponse().getContentAsString()).get("version").asLong();
+    if (manual) {
+      mvc.perform(delete(permanent + (version + 1)).header(auth, admin)).andExpect(status().is4xxClientError());
+      mvc.perform(delete(permanent.replace("RETENTION_TEST", "OTHER") + version).header(auth, admin))
+        .andExpect(status().is4xxClientError());
+      mvc.perform(delete(permanent + version).header(auth, admin)).andExpect(status().isOk());
+    } else {
+      jdbc.update(
       "update employees set deleted_at=? where id=?",
       java.sql.Timestamp.from(Instant.now().atZone(java.time.ZoneOffset.UTC).minusMonths(4).toInstant()),
       id
     );
-    employeeRetention.purgeExpired();
+      employeeRetention.purgeExpired();
+    }
 
     assertEquals(0, jdbc.queryForObject("select count(*) from employees where id=?", Integer.class, id));
     assertEquals(0, jdbc.queryForObject("select count(*) from users where email=?", Integer.class, email));
@@ -656,6 +668,8 @@ class WorkflowTest {
     var slip = mvc.perform(get(user + "payslips/" + payId + "/download").header(auth, employee))
       .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
     try (var reader = new com.lowagie.text.pdf.PdfReader(slip)) {
+      var resources = reader.getPageN(1).getAsDict(com.lowagie.text.pdf.PdfName.RESOURCES);
+      assertNotNull(resources.getAsDict(com.lowagie.text.pdf.PdfName.XOBJECT));
       String text = new com.lowagie.text.pdf.parser.PdfTextExtractor(reader).getTextFromPage(1);
       for (String part : new String[]{"Advance recovery", "1000.00", "8720.00", "Sunday pay", "3240.00"})
         assertTrue(text.contains(part), part);

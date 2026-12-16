@@ -171,6 +171,7 @@ class Reports {
 @PreAuthorize("hasRole('ADMIN')")
 class AdminApi {
 
+  private final EmployeeRetention retention;
   private final Office office;
   private final AttendanceService attendance;
   private final PayrollService payroll;
@@ -179,12 +180,14 @@ class AdminApi {
   private final DirectoryService directory;
 
   AdminApi(
+    EmployeeRetention retention,
     DirectoryService directory,
     Office office,
     AttendanceService attendance,
     PayrollService payroll,
     Reports reports
   ) {
+    this.retention = retention;
     this.directory = directory;
     this.office = office;
     this.attendance = attendance;
@@ -250,6 +253,11 @@ class AdminApi {
   @PostMapping("/employees/{id}/restore")
   Profile restore(@PathVariable long id) {
     return office.restore(id);
+  }
+
+  @DeleteMapping("/employees/{id}/permanent")
+  void permanentlyDelete(@PathVariable long id, @RequestParam long version, @RequestParam String confirmCode) {
+    retention.deleteConfirmed(id, version, confirmCode);
   }
 
   @GetMapping("/attendance")

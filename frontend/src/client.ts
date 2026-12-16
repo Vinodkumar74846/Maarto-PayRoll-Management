@@ -4,6 +4,19 @@ export const api = axios.create({ baseURL: "/api/v1" });
 let session: Session | null = null;
 let rotating: Promise<void> | undefined;
 const marker = "maarto.signin";
+const activityKey = "maarto.lastActivity";
+export const idleLimit = 180_000;
+let lastActivity = Date.now();
+export function idleRemaining() {
+  let time = lastActivity;
+  try { time = Number(localStorage.getItem(activityKey) || current || time); } catch {}
+  const elapsed = Date.now() - time;
+  return Number.isFinite(elapsed) && elapsed >= 0 ? Math.max(0, idleLimit - elapsed) : 0;
+}
+export function recordActivity() {
+  lastActivity = Date.now();
+  try { localStorage.setItem(activityKey, String(lastActivity)); } catch {}
+}
 const options = { headers: { "X-Maarto": "1" }, timeout: 90000 };
 async function exclusive<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!navigator.locks) return work();
@@ -31,8 +44,13 @@ let current = remembered();
 function remember(value: string | null) {
   current = value;
   try {
-    if (value) localStorage.setItem(marker, value);
-    else localStorage.removeItem(marker);
+    if (value) {
+      recordActivity();
+      localStorage.setItem(marker, value);
+    } else {
+      localStorage.removeItem(marker);
+      localStorage.removeItem(activityKey);
+    }
   } catch { current = null; }
 }
 window.addEventListener("storage", (event) => {
@@ -49,9 +67,13 @@ export function signIn(email: string, password: string) {
 export function restore(signal?: AbortSignal) {
   return exclusive(async () => {
     if (remembered() !== current) throw Error("Sign-in changed in another tab.");
+    if (!idleRemaining()) {
+      remember(null);
+      return session = null;
+    }
     try {
       const { data } = await api.post<Session>("/auth/browser/refresh", null, { ...options, signal });
-      if (signal?.aborted) return null;
+      if (signal?.aborted || !idleRemaining()) return null;
       return session = data;
     } catch (e) {
       if (!axios.isAxiosError(e) || e.response?.status !== 401) throw e;

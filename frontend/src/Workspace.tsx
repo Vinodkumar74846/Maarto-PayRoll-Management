@@ -108,7 +108,7 @@ function EmployeeOverview({
             <h3>Attendance &amp; salary history</h3>
             <p>Previous three completed months</p>
           </div>
-          <Link to="/salary">
+          <Link to="/payslips">
             Full salary history <i className="bi bi-arrow-right" />
           </Link>
         </div>
@@ -431,7 +431,10 @@ export default function Workspace({
         <>
           <Link to={"/employees/" + r.id}>View</Link>
           {r.deletedAt ? (
-            <button onClick={() => action("Confirm", r, "Restore")}>Restore</button>
+            <>
+              <button onClick={() => action("Confirm", r, "Restore")}>Restore</button>
+              <button className="text-danger" onClick={() => action("Confirm", r, "Delete permanently")}>Delete permanently</button>
+            </>
           ) : (
             <>
               <button onClick={() => action("Employees", r)}>Edit</button>
@@ -682,7 +685,7 @@ export default function Workspace({
                 <i className="bi bi-inbox" />
                 <strong>No records found</strong>
                 <p>
-                  {admin && page === "Payroll" ? (
+                  {admin && slips ? (
                     <Link to="/attendance">Calculate payroll from attendance</Link>
                   ) : overview && admin ? (
                     "Record attendance to start this month’s payroll."

@@ -159,8 +159,9 @@ label .form-select {
   background: linear-gradient(140deg, #ff863a, #ec510d 74%);
   color: white;
 }
-.intro .brand path:first-child {
-  fill: white;
+.intro .brand img {
+  background: white;
+  border-radius: 10px;
 }
 .intro h1 {
   font-size: clamp(38px, 4.1vw, 76px);

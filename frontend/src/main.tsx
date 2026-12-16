@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, NavLink, useLocation } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { Toast } from "react-bootstrap";
-import { api, signIn, restore, shouldRestore, logout, type Session } from "./client";
+import { api, signIn, restore, shouldRestore, logout, idleRemaining, recordActivity, type Session } from "./client";
 import { isAxiosError } from "axios";
 import { PwaControls, PwaUpdateNotice } from "./Pwa";
 import Workspace from "./Workspace";
@@ -29,8 +29,7 @@ function BrandMark() {
 function Brand() {
   return (
     <div className="brand">
-      <BrandMark />
-      <span>Maarto</span>
+      <img src="/icons/maarto-wordmark.png" width="196" alt="Maarto" />
     </div>
   );
 }
@@ -104,7 +103,7 @@ function Login({ enter, manual }: { enter: (s: Session) => void; manual: () => v
           </div>
         </div>
         <div>
-          <small>MAARTO PAYROLL MANAGEMENT</small>
+          <small>MAARTO PRIVATE LIMITED</small>
           <h1>
             Every payday,
             <br />
@@ -121,7 +120,7 @@ function Login({ enter, manual }: { enter: (s: Session) => void; manual: () => v
           </h1>
           <p>
             {mode === "login"
-              ? "Sign in to Maarto Payroll Management."
+              ? "Sign in to Maarto Private Limited."
               : mode === "forgot"
                 ? "Enter your work email to receive a reset link."
                 : "Use at least 5 characters."}
@@ -221,15 +220,33 @@ function App() {
   const recovery = useRef<AbortController | null>(null);
   useEffect(() => {
     if (!session) return;
-    let timer = window.setTimeout(() => void logout(), 180_000);
-    const reset = () => {
+    let timer: number;
+    let ended = false;
+    const check = () => {
+      if (ended) return;
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => void logout(), 180_000);
+      const remaining = idleRemaining();
+      if (remaining > 0) {
+        timer = window.setTimeout(check, remaining);
+      } else {
+        ended = true;
+        enter(null);
+        void logout().catch(() => {});
+      }
     };
+    const reset = () => {
+      if (!ended && idleRemaining() > 0) recordActivity();
+      else check();
+    };
+    check();
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("pageshow", check);
     const events = ["pointerdown", "pointermove", "keydown", "scroll", "touchstart", "click"];
     events.forEach((event) => window.addEventListener(event, reset, true));
     return () => {
       window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("pageshow", check);
       events.forEach((event) => window.removeEventListener(event, reset, true));
     };
   }, [session]);

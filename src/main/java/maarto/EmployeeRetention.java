@@ -1,6 +1,8 @@
 package maarto;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import static maarto.Check.require;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -13,8 +15,11 @@ class EmployeeRetention {
 
   private final EntityManager db;
 
-  EmployeeRetention(EntityManager db) {
-    this.db = db;
+  private final Ledger ledger;
+
+  EmployeeRetention(Ledger ledger) {
+    this.ledger = ledger;
+    this.db = ledger.db();
   }
 
   static Instant cutoff() {
@@ -28,7 +33,20 @@ class EmployeeRetention {
       .createQuery("select e.id from Employee e where e.deletedAt <= :cutoff", Long.class)
       .setParameter("cutoff", cutoff())
       .getResultList();
-    expired.forEach(this::purge);
+    for (long id : expired) {
+      var employee = db.find(Employee.class, id, LockModeType.PESSIMISTIC_WRITE);
+      if (employee != null && employee.deletedAt != null && !employee.deletedAt.isAfter(cutoff())) purge(id);
+    }
+  }
+
+  @Transactional
+  public void deleteConfirmed(long id, long version, String confirmCode) {
+    var employee = db.find(Employee.class, id, LockModeType.PESSIMISTIC_WRITE);
+    require(employee != null && employee.deletedAt != null, "Only employees in deleted history can be removed permanently.");
+    require(employee.version == version, "Refresh the employee list and review this record.");
+    require(employee.code.equals(confirmCode), "Enter the exact employee ID to confirm.");
+    purge(id);
+    ledger.log("Permanently deleted employee " + id);
   }
 
   private void purge(long employeeId) {
