@@ -368,6 +368,39 @@ header {
 header button {
   font-size: 23px;
 }
+.admin-menu {
+  margin-left: auto;
+}
+.admin-menu .dropdown-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  padding: 8px 12px;
+}
+.admin-menu .bi-person-circle {
+  color: var(--green);
+  font-size: 22px;
+}
+.admin-menu .dropdown-menu {
+  width: min(234px, 90vw);
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 10px 32px #192f2d1c;
+}
+.admin-menu .dropdown-item {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-size: 14px;
+  padding: 10px;
+  border-radius: 8px;
+}
+.admin-menu .dropdown-item:is(:hover, :focus, .active) {
+  background: var(--cream);
+  color: #a84009;
+}
 .header-logout {
   margin-left: auto;
   font-size: 14px;

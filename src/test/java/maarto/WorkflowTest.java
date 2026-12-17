@@ -148,6 +148,13 @@ class WorkflowTest {
     }
     assertTrue(id > 0);
 
+    mvc.perform(get(root + "profile").header(auth, employee)).andExpect(status().isForbidden());
+    mvc.perform(get(root + "profile").header(auth, admin))
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.name").value("Admin"))
+      .andExpect(jsonPath("$.email").value(org.hamcrest.Matchers.equalToIgnoringCase("Admin@maarto.com")))
+      .andExpect(jsonPath("$.role").value("ADMIN"))
+      .andExpect(jsonPath("$.hash").doesNotExist());
     mvc.perform(get(root + "employees/export").header(auth, admin))
       .andExpect(status().isOk())
       .andExpect(content().contentType("text/csv"))

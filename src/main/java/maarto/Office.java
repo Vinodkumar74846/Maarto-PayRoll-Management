@@ -181,6 +181,11 @@ class Office {
     this.identity = identity;
   }
 
+  Map<String, String> adminProfile() {
+    var account = found(accounts.findById(current()));
+    return Map.of("name", "Admin", "email", account.email, "role", account.role.label);
+  }
+
   Settings settings() {
     return Mapper.settings(found(companies.findById(1L)));
   }

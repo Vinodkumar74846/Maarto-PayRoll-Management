@@ -195,6 +195,11 @@ class AdminApi {
     this.reports = reports;
   }
 
+  @GetMapping("/profile")
+  Map<String, String> adminProfile() {
+    return office.adminProfile();
+  }
+
   @GetMapping("/settings")
   Settings settings() {
     return office.settings();

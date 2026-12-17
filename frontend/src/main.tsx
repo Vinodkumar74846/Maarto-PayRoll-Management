@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, NavLink, useLocation } from "react-router-dom";
 import { useForm } from "react-hook-form";
-import { Toast } from "react-bootstrap";
+import { Dropdown, Toast } from "react-bootstrap";
 import { api, signIn, restore, shouldRestore, logout, idleRemaining, recordActivity, type Session } from "./client";
 import { isAxiosError } from "axios";
 import { PwaControls, PwaUpdateNotice } from "./Pwa";
@@ -201,6 +201,7 @@ function Login({ enter, manual }: { enter: (s: Session) => void; manual: () => v
   );
 }
 const icons: Record<string, string> = {
+  Profile: "person",
   Homepage: "grid",
   Employees: "people",
   Attendance: "calendar2-check",
@@ -211,6 +212,45 @@ const icons: Record<string, string> = {
   "Change Password": "key",
 };
 const slug = (name: string) => name.toLowerCase().replaceAll(" ", "-");
+function AdminMenu() {
+  const [filter, setFilter] = useState("");
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const items = ["Profile", "Settings", "Change Password", "Logout"]
+    .filter(name => name.toLowerCase().includes(filter.trim().toLowerCase()));
+  return (
+    <Dropdown align="end" className="admin-menu" show={open} onToggle={next => {
+      setOpen(next);
+      setFilter("");
+    }}>
+      <Dropdown.Toggle ref={trigger} id="admin-menu" variant="light">
+        <i className="bi bi-person-circle" aria-hidden="true" /> Admin
+      </Dropdown.Toggle>
+      <Dropdown.Menu>
+        <input type="search" className="form-control form-control-sm mb-2"
+          aria-label="Filter account options" placeholder="Filter options"
+          value={filter} onChange={event => setFilter(event.target.value)}
+          onKeyDown={event => {
+            if (event.key !== "Escape") return;
+            event.preventDefault();
+            event.stopPropagation();
+            setOpen(false);
+            trigger.current?.focus();
+          }} />
+        {items.map(name => name === "Logout" ? (
+          <Dropdown.Item key={name} as="button" className="text-danger" onClick={logout}>
+            <i className="bi bi-box-arrow-right" aria-hidden="true" /> Logout
+          </Dropdown.Item>
+        ) : (
+          <Dropdown.Item key={name} eventKey={name} as={NavLink} to={"/" + slug(name)}>
+            <i className={"bi bi-" + icons[name]} aria-hidden="true" /> {name}
+          </Dropdown.Item>
+        ))}
+        {!items.length && <small className="d-block p-2">No matching options</small>}
+      </Dropdown.Menu>
+    </Dropdown>
+  );
+}
 function App() {
   const [session, enter] = useState<Session | null>(null),
     [collapsed, toggle] = useState(false),
@@ -271,7 +311,7 @@ function App() {
       : ["Homepage", "Attendance", "Payslips", "Notifications", "Settings", supportPage, "Change Password"]
     : [];
   const employeeId = admin && /^employees\/\d+$/.test(path) ? path.split("/")[1] : undefined;
-  const page = employeeId
+  const page = admin && path === "profile" ? "Profile" : employeeId
     ? "Employee Details"
     : pages.find((x) => slug(x) === path) || "Homepage";
   return (
@@ -304,21 +344,11 @@ function App() {
                 <i className="bi bi-list" />
               </button>
               <strong>Maarto Private Limited</strong>
-              {admin && (
-                <NavLink
-                  className="support-link"
-                  to="/settings"
-                  title="Settings"
-                  onClick={() => {
-                    if (innerWidth < 800) toggle(false);
-                  }}
-                >
-                  <i className="bi bi-sliders" /> Settings
-                </NavLink>
+              {admin ? <AdminMenu /> : (
+                <button className="btn btn-light header-logout" onClick={logout}>
+                  <i className="bi bi-box-arrow-right" /> Logout
+                </button>
               )}
-              <button className="btn btn-light header-logout" onClick={logout}>
-                <i className="bi bi-box-arrow-right" /> Logout
-              </button>
             </header>
             {page === supportPage
               ? <Support admin={admin} notify={notify} />

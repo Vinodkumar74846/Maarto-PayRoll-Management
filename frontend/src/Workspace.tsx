@@ -307,7 +307,7 @@ export default function Workspace({
     staff = page === "Employees",
     attendance = page === "Attendance",
     settings = page === "Settings" && admin,
-    profile = page === "Settings" && !admin,
+    profile = admin ? page === "Profile" : page === "Settings",
     slips = page === "Payslips",
     employeeDetails = page === "Employee Details",
     notifications = page === "Notifications",
@@ -594,7 +594,7 @@ export default function Workspace({
         <Spinner />
       ) : settings || profile ? (
         <section className="panel">
-          <Details data={profile ? result.data : result} />
+          <Details data={profile && !admin ? result.data : result} />
           {settings && (
             <button className="btn btn-primary" onClick={() => action("Settings", result)}>
               Edit settings
