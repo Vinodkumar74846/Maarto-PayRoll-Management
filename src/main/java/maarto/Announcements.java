@@ -66,8 +66,13 @@ record AnnouncementDraft(
   @NotBlank @Size(max = 120) String title,
   @NotBlank @Size(max = 2000) String body,
   boolean allEmployees,
-  Long employeeId
-) {}
+  Long employeeId,
+  List<@jakarta.validation.constraints.NotNull Long> employeeIds
+) {
+  AnnouncementDraft(String title, String body, boolean allEmployees, Long employeeId) {
+    this(title, body, allEmployees, employeeId, null);
+  }
+}
 
 record AnnouncementSent(long id, int recipientCount) {}
 
@@ -102,18 +107,18 @@ class AnnouncementService {
   }
 
   AnnouncementSent send(AnnouncementDraft draft, MultipartFile image) {
-    require(
-      draft.allEmployees() != (draft.employeeId() != null),
-      "Choose all employees or one employee"
-    );
-    List<Employee> recipients = draft.allEmployees()
-      ? db
-        .createQuery(
-          "select e from Employee e join fetch e.account where e.deletedAt is null and e.account.enabled=true order by e.code",
-          Employee.class
-        )
-        .getResultList()
-      : selectedEmployee(draft.employeeId());
+    require((draft.allEmployees() ? 1 : 0) + (draft.employeeId() == null ? 0 : 1)
+        + (draft.employeeIds() == null ? 0 : 1) == 1, "Choose one recipient group");
+    var ids = draft.employeeId() == null ? draft.employeeIds() : List.of(draft.employeeId());
+    String query = "select e from Employee e join fetch e.account where e.deletedAt is null and e.account.enabled=true";
+    if (ids != null) {
+      require(!ids.isEmpty(), "Select employees");
+      query += " and e.id in :ids";
+    }
+    var selection = db.createQuery(query + " order by e.code", Employee.class);
+    if (ids != null) selection.setParameter("ids", ids);
+    List<Employee> recipients = selection.getResultList();
+    require(ids == null || recipients.size() == ids.size(), "Select distinct active employees");
     require(!recipients.isEmpty(), "There are no active employees to notify");
 
     AdminAnnouncement announcement = new AdminAnnouncement();
@@ -151,15 +156,6 @@ class AnnouncementService {
     }
     ledger.log("Sent announcement " + announcement.id + " to " + recipients.size() + " employees");
     return new AnnouncementSent(announcement.id, recipients.size());
-  }
-
-  private List<Employee> selectedEmployee(Long employeeId) {
-    Employee employee = db.find(Employee.class, employeeId);
-    require(
-      employee != null && employee.deletedAt == null && employee.account.enabled,
-      "Select an active employee"
-    );
-    return List.of(employee);
   }
 
   @Transactional(readOnly = true)

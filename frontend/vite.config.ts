@@ -9,7 +9,7 @@ export default defineConfig({
       filename: "sw.ts",
       injectRegister: false,
       registerType: "prompt",
-      includeAssets: ["icons/maarto-original.png", "icons/maarto-app-32.png", "icons/maarto-app-180.png"],
+      includeAssets: ["icons/maarto-mark.png", "icons/maarto-name.png", "icons/maarto-app-32.png", "icons/maarto-app-180.png"],
       manifest: {
         name: "Maarto Payroll Management",
         short_name: "Maarto Payroll",

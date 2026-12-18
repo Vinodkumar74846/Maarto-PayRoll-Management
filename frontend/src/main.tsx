@@ -20,8 +20,8 @@ import "./style.css";
 function Brand() {
   return (
     <div className="brand">
-      <img src="/icons/maarto-original.png" width="52" height="52" alt="Maarto" />
-      <span aria-hidden="true">Maarto</span>
+      <img src="/icons/maarto-mark.png" width="52" height="52" alt="Maarto" />
+      <span className="wordmark" aria-hidden="true"><img src="/icons/maarto-name.png" alt="" /></span>
     </div>
   );
 }
@@ -36,6 +36,17 @@ function Login({ enter, manual }: { enter: (s: Session) => void; manual: () => v
   const [mode, change] = useState(token ? "reset" : "login"),
     [visible, show] = useState(false),
     [note, tell] = useState("");
+  // A tab left on the sign-in screen may outlive the free host's idle window.
+  const lastWake = useRef(Date.now());
+  function wakeIfIdle() {
+    if (Date.now() - lastWake.current < 15 * 60_000) return;
+    lastWake.current = Date.now();
+    void fetch("/api/health", { cache: "no-store", credentials: "omit" }).catch(() => {});
+  }
+  useEffect(() => {
+    window.addEventListener("focus", wakeIfIdle);
+    return () => window.removeEventListener("focus", wakeIfIdle);
+  }, []);
   const submit = handleSubmit(async (values) => {
     tell("");
     try {
@@ -61,7 +72,7 @@ function Login({ enter, manual }: { enter: (s: Session) => void; manual: () => v
     }
   });
   return (
-    <div className="login">
+    <div className="login" onFocus={wakeIfIdle} onInput={wakeIfIdle}>
       <section className="intro">
         <Brand />
         <div className="art" aria-hidden="true">
@@ -297,6 +308,27 @@ function App() {
     return () => controller.abort();
   }, []);
   const supportPage = "Support";
+  const [openCount, setOpenCount] = useState(0);
+  const viewingSupport = path === "support";
+  useEffect(() => {
+    if (!session) { setOpenCount(0); return; }
+    if (viewingSupport) return;
+    const controller = new AbortController();
+    const check = () => {
+      if (document.hidden) return;
+      api.get<number>(admin ? "/admin/tickets/count" : "/employee/tickets/count", { signal: controller.signal })
+        .then(({ data }) => { if (!controller.signal.aborted) setOpenCount(data); })
+        .catch(() => {}); // Retry on focus or next poll.
+    };
+    check();
+    const timer = window.setInterval(check, 20000);
+    window.addEventListener("focus", check);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      window.removeEventListener("focus", check);
+    };
+  }, [session, admin, viewingSupport]);
   const pages = session
     ? admin
       ? ["Homepage", "Employees", "Attendance", "Payslips", "Notifications", "Settings", supportPage, "Change Password"]
@@ -323,6 +355,7 @@ function App() {
               >
                 <i className={"bi bi-" + icons[p]} />
                 <span>{p}</span>
+                {p === supportPage && openCount > 0 && <b className="ticket-count" aria-label={openCount + " open tickets"}>{openCount}</b>}
               </NavLink>
             ))}
             <button onClick={logout} title="Sign out">
@@ -335,11 +368,11 @@ function App() {
               <button aria-label="Toggle navigation" onClick={() => toggle(!collapsed)}>
                 <i className="bi bi-list" />
               </button>
-              <strong><img className="mobile-logo" src="/icons/maarto-original.png" alt="" width="34" height="34" />Maarto Private Limited</strong>
+              <strong><img className="mobile-logo" src="/icons/maarto-mark.png" alt="" width="34" height="34" />Maarto Private Limited</strong>
               <AccountMenu admin={admin} />
             </header>
             {page === supportPage
-              ? <Support admin={admin} notify={notify} />
+              ? <Support onCount={setOpenCount} admin={admin} notify={notify} />
               : <Workspace key={page} page={page} admin={admin} notify={notify} employeeId={employeeId} />}
             <nav className="mobile-nav" aria-label="Primary navigation">
               {pages.slice(0, 5).map((p) => (

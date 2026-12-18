@@ -121,8 +121,8 @@ label .form-select {
   font-size: 26px;
   letter-spacing: -1.4px;
 }
-.brand img, .mobile-logo {
-  border-radius: 22%;
+.brand > img, .mobile-logo {
+  object-fit: contain;
   flex-shrink: 0;
 }
 .mobile-logo {
@@ -155,7 +155,7 @@ label .form-select {
   background: linear-gradient(140deg, #ff863a, #ec510d 74%);
   color: white;
 }
-.intro .brand img {
+.intro .brand > img {
   width: 64px;
   height: 64px;
 }
@@ -311,7 +311,7 @@ aside .brand {
 .fold aside .brand {
   padding-left: 0;
 }
-.fold aside .brand img {
+.fold aside .brand > img {
   width: 46px;
   height: 46px;
 }
@@ -1057,3 +1057,15 @@ footer button {
 .graph span {
   max-height: 72px;
 }
+
+.brand .wordmark img { width: 124px; display: block; }
+.intro .wordmark { mix-blend-mode: screen; }
+.intro .wordmark img { width: 156px; filter: grayscale(1) invert(1) brightness(3); }
+.announcement-form .recipient-picker {
+  width: min(100%, 380px);
+  max-height: min(45vh, 340px);
+  overflow-y: auto;
+}
+.recipient-picker label { cursor: pointer; overflow-wrap: anywhere; }
+.recipient-picker label:hover { background: #eff8f4; }
+.recipient-picker input { flex: none; accent-color: var(--green); }

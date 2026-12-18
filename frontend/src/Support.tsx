@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Modal } from "react-bootstrap";
 import { api } from "./client";
 
-const states = { OPEN: "Open", IN_PROGRESS: "In progress", RESOLVED: "Resolved" };
+const states = { OPEN: "Open", IN_PROGRESS: "In progress", RESOLVED: "Closed" };
 type Ticket = {
   id: number; version: number; subject: string; category: string; period?: string;
   person: string; code: string; updatedAt: string; state: keyof typeof states;
@@ -19,8 +19,8 @@ function Status({ ticket }: { ticket: Ticket }) {
   return <span className={"ticket-status " + ticket.state}>{states[ticket.state]}</span>;
 }
 
-type Props = { admin: boolean; notify: (s: string) => void };
-export default function Support({ admin, notify }: Props) {
+type Props = { onCount: (count: number) => void; admin: boolean; notify: (s: string) => void };
+export default function Support({ admin, notify, onCount }: Props) {
   const base = admin ? "/admin/tickets" : "/employee/tickets";
   const [items, setItems] = useState<Ticket[]>(), [filter, setFilter] = useState("ALL");
   const [query, search] = useState(""), [refresh, reload] = useState(0);
@@ -48,6 +48,10 @@ export default function Support({ admin, notify }: Props) {
     window.addEventListener("focus", tick);
     return () => { active = false; clearInterval(timer); window.removeEventListener("focus", tick); };
   }, [base, admin, refresh]);
+
+  useEffect(() => {
+    if (items) onCount(items.filter(t => t.state === "OPEN").length);
+  }, [items, onCount]);
 
   const latest = items?.find((t) => t.id === selected)?.version;
   useEffect(() => {
@@ -124,7 +128,7 @@ export default function Support({ admin, notify }: Props) {
         {!items && !listError && <p className="empty">Loading tickets…</p>}
         {visible?.length === 0 && <p className="empty">{items?.length ? "No matching tickets." : "No tickets yet."}</p>}
         {visible?.map((t) => (
-          <button key={t.id} className="ticket-row" onClick={() => open(t.id)}>
+          <button key={t.id} className={"ticket-row " + t.state} onClick={() => open(t.id)}>
             <span>
               <small>#{t.id} · {t.category}{t.period && " · " + t.period}</small>
               <strong>{t.subject}</strong>

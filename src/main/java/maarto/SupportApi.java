@@ -67,8 +67,15 @@ class SupportApi {
 
   @GetMapping("/admin/tickets/count")
   long pending() {
-    return ledger.db().createQuery("select count(t) from SupportTicket t where t.state <> 'RESOLVED'", Long.class)
+    return ledger.db().createQuery("select count(t) from SupportTicket t where t.state = 'OPEN'", Long.class)
       .getSingleResult();
+  }
+
+  @GetMapping("/employee/tickets/count")
+  long myOpenCount() {
+    return ledger.db().createQuery(
+      "select count(t) from SupportTicket t where t.state='OPEN' and t.employee.account.id=:owner", Long.class)
+      .setParameter("owner", current()).getSingleResult();
   }
 
   @GetMapping("/employee/tickets")

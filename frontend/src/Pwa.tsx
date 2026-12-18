@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Toast } from "react-bootstrap";
+import { Dropdown, Toast } from "react-bootstrap";
 import { useRegisterSW } from "virtual:pwa-register/react";
 import { api } from "./client";
 
@@ -229,8 +229,7 @@ function EmployeeInbox({ notify }: { notify: (message: string) => void }) {
 function AdminAnnouncementComposer({ notify }: { notify: (message: string) => void }) {
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
   const [employeesLoaded, setEmployeesLoaded] = useState(false);
-  const [target, setTarget] = useState("ALL");
-  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<number[]>([]);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [image, setImage] = useState<File | null>(null);
@@ -266,18 +265,10 @@ function AdminAnnouncementComposer({ notify }: { notify: (message: string) => vo
     return () => URL.revokeObjectURL(url);
   }, [image]);
 
-  const filtered = employees.filter((employee) =>
-    `${employee.code} ${employee.person}`.toLowerCase().includes(search.trim().toLowerCase()),
-  );
-  const selectedEmployee = employees.find((employee) => String(employee.id) === target);
-  const visibleEmployees =
-    selectedEmployee && !filtered.some((employee) => employee.id === selectedEmployee.id)
-      ? [selectedEmployee, ...filtered]
-      : filtered;
-
   async function send(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formElement = event.currentTarget;
+    if (busy || !selected.length) return;
     fail("");
     setBusy(true);
     try {
@@ -288,8 +279,7 @@ function AdminAnnouncementComposer({ notify }: { notify: (message: string) => vo
           [JSON.stringify({
             title: title.trim(),
             body: body.trim(),
-            allEmployees: target === "ALL",
-            employeeId: target === "ALL" ? null : Number(target),
+            employeeIds: selected,
           })],
           { type: "application/json" },
         ),
@@ -300,7 +290,7 @@ function AdminAnnouncementComposer({ notify }: { notify: (message: string) => vo
       setTitle("");
       setBody("");
       setImage(null);
-      setTarget("ALL");
+      setSelected([]);
       formElement.reset();
     } catch (e) {
       fail((e as Error).message);
@@ -330,29 +320,26 @@ function AdminAnnouncementComposer({ notify }: { notify: (message: string) => vo
   return (
     <section className="panel announcement-composer">
       <h3>Send an announcement</h3>
-      <p>Send a message to one active employee or all active employees.</p>
+      <p>Send a message to one or more active employees.</p>
       <form className="announcement-form" onSubmit={send}>
-        <label>
-          Search employees
-          <input
-            className="form-control"
-            type="search"
-            placeholder="Search by employee name or ID"
-            value={search}
-            onChange={(event) => setSearch(event.currentTarget.value)}
-          />
-        </label>
-        <label>
-          Send to
-          <select className="form-select" value={target} onChange={(event) => setTarget(event.currentTarget.value)}>
-            <option value="ALL">All active employees</option>
-            {visibleEmployees.map((employee) => (
-              <option key={employee.id} value={employee.id}>
-                {employee.code} — {employee.person}
-              </option>
+        <Dropdown autoClose="outside">
+          <Dropdown.Toggle variant="outline-secondary" disabled={busy || !employees.length}>
+            Send to &middot; {selected.length} of {employees.length} selected
+          </Dropdown.Toggle>
+          <Dropdown.Menu className="recipient-picker">
+            <div className="d-flex gap-2 p-2">
+              <button type="button" className="btn btn-light" onClick={() => setSelected(employees.map(e => e.id))}>Select all</button>
+              <button type="button" className="btn btn-light" onClick={() => setSelected([])}>Clear</button>
+            </div>
+            {employees.map(({ id, code, person }) => (
+              <label key={id} className="d-flex align-items-center px-3 py-2">
+                <input type="checkbox" checked={selected.includes(id)}
+                  onChange={() => setSelected(ids => ids.includes(id) ? ids.filter(i => i !== id) : [...ids, id])} />
+                {code} &mdash; {person}
+              </label>
             ))}
-          </select>
-        </label>
+          </Dropdown.Menu>
+        </Dropdown>
         {!employeesLoaded ? (
           <p role="status">Loading employee list…</p>
         ) : !employees.length ? (
@@ -407,7 +394,7 @@ function AdminAnnouncementComposer({ notify }: { notify: (message: string) => vo
           </div>
         )}
         {error && <div role="alert" className="alert alert-danger">{error}</div>}
-        <button className="btn btn-primary" type="submit" disabled={busy || !employeesLoaded || !employees.length}>
+        <button className="btn btn-primary" type="submit" disabled={busy || !selected.length}>
           {busy ? "Sending…" : "Send notification"}
         </button>
       </form>

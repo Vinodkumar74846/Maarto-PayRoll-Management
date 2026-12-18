@@ -436,7 +436,7 @@ export default function Workspace({
       } finally {
         if (active) spin(false);
       }
-    }, 150);
+    }, search ? 150 : 0);
     return () => {
       active = false;
       clearTimeout(timer);
