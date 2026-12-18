@@ -1,3 +1,4 @@
+import { currentMonth } from "./period";
 import { useEffect, useState } from "react";
 import { Modal } from "react-bootstrap";
 import { api } from "./client";
@@ -161,7 +162,7 @@ export default function Support({ admin, notify, onCount }: Props) {
                 <label>Category<select className="form-select" name="category">
                   {["Attendance","Salary","Payslip","Leave","Other"].map((c) => <option key={c}>{c}</option>)}
                 </select></label>
-                <label>Related month (optional)<input className="form-control" type="month" name="period" /></label>
+                <label>Related month (optional)<input className="form-control" type="month" name="period" defaultValue={currentMonth()} /></label>
                 <label>Subject<input className="form-control" name="subject" required maxLength={120}
                   placeholder="For example, missing half day" /></label>
               </>}

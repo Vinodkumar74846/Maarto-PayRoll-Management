@@ -1,5 +1,6 @@
 ﻿import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { currentMonth } from "./period";
+import { Link, useSearchParams } from "react-router-dom";
 import { Spinner } from "react-bootstrap";
 import Editor, { Details, Breakdown, label, money, type Row } from "./Editor";
 import { api, changePassword, download } from "./client";
@@ -24,33 +25,6 @@ function Dashboard({ summary }: { summary: Row }) {
         <strong>{money(Number(summary.salaryPaidLastMonth || 0))}</strong>
       </div>
     </div>
-  );
-}
-function CurrentSalary({ employee }: { employee: Row }) {
-  return (
-    <section className="panel current-salary">
-      <div>
-        <div className="kicker">CURRENT MONTHLY SALARY</div>
-        <strong className="salary-amount">{money(Number(employee.gross))}</strong>
-        <p>
-          {employee.code} · {employee.designation}
-        </p>
-      </div>
-      <div className="salary-facts">
-        <div>
-          <small>Basic + DA</small>
-          <strong>{money(Number(employee.basic))}</strong>
-        </div>
-        <div>
-          <small>Employee PF</small>
-          <strong>{employee.applicable ? "Deducted per policy" : "Not deducted"}</strong>
-        </div>
-        <div>
-          <small>Date joined</small>
-          <strong>{employee.joined}</strong>
-        </div>
-      </div>
-    </section>
   );
 }
 function EmployeeOverview({
@@ -85,7 +59,6 @@ function EmployeeOverview({
           View attendance
         </Link>
       </section>
-      <CurrentSalary employee={employee} />
       <div className="stats">
         {[
           ["calendar-check", "Attendance months", `${attendanceCount} of 3`],
@@ -108,7 +81,7 @@ function EmployeeOverview({
             <h3>Attendance &amp; salary history</h3>
             <p>Previous three completed months</p>
           </div>
-          <Link to="/payslips">
+          <Link to="/payslips?history=all">
             Full salary history <i className="bi bi-arrow-right" />
           </Link>
         </div>
@@ -339,7 +312,6 @@ function PasswordSettings({ notify }: { notify: (message: string) => void }) {
   );
 }
 
-const months = new Date().toLocaleDateString("sv-SE").slice(0, 7);
 const financial = ["net", "gross", "deducted", "employeePF", "employerPF", "sundayPay"];
 const transitions: Record<string, string> = { DRAFT: "approve", APPROVED: "publish", PUBLISHED: "mark-paid" };
 export default function Workspace({
@@ -363,9 +335,10 @@ export default function Workspace({
     employeeDetails = page === "Employee Details",
     notifications = page === "Notifications",
     passwordChange = admin && page === "Change Password";
-  const [month, setMonth] = useState(
-    overview && !admin ? "" : admin ? sessionStorage.getItem("period") || months : "",
-  );
+  const [filters, setFilters] = useSearchParams();
+  const fullHistory = !admin && slips && filters.get("history") === "all";
+  const [selectedMonth, setMonth] = useState(currentMonth);
+  const month = fullHistory ? "" : selectedMonth;
   const [employeeCode, chooseEmployee] = useState(""),
     [options, setOptions] = useState<Row[]>([]),
     [search, find] = useState(""),
@@ -391,7 +364,7 @@ export default function Workspace({
         : page.toLowerCase();
   const params = {
     employeeCode: admin && attendance ? employeeCode : undefined,
-    period: staff || settings || profile || employeeDetails ? undefined : month,
+    period: attendance || slips || page === "Payroll" ? month || undefined : undefined,
     q: search,
     state,
     sort,
@@ -560,15 +533,23 @@ export default function Workspace({
               aria-label="Pay period"
               type="month"
               className="form-control"
-              value={month}
+              value={selectedMonth}
+              disabled={fullHistory}
               onChange={(e) => {
                 const m = e.target.value;
-                if (!m && admin && overview) return;
                 setMonth(m);
                 turn(0);
-                if (admin && m) sessionStorage.setItem("period", m);
               }}
             />
+          )}
+          {!admin && slips && (
+            <label className="d-flex gap-2 align-items-center">
+              <input type="checkbox" checked={fullHistory} onChange={(event) => {
+                setFilters(event.target.checked ? { history: "all" } : {}, { replace: true });
+                turn(0);
+              }} />
+              All months
+            </label>
           )}
           {staff && (
             <>
@@ -751,8 +732,6 @@ export default function Workspace({
                     <Link to="/attendance">Calculate payroll from attendance</Link>
                   ) : overview && admin ? (
                     "Record attendance to start this month’s payroll."
-                  ) : !admin && page === "Salary" ? (
-                    "Your current salary is shown above. Salary history appears after payroll is published."
                   ) : !admin && slips ? (
                     "Payslips appear here after your admin calculates, approves, and publishes payroll."
                   ) : admin ? (
@@ -831,7 +810,7 @@ export default function Workspace({
         <Editor
           dialog={{ ...dialog, options, employeeCode }}
           base={base}
-          month={month || months}
+          month={month || currentMonth()}
           close={() => open(undefined)}
           done={(s) => {
             if (dialog.kind === "Delete attendance" && rows.length === 1 && index > 0) turn(index - 1);
