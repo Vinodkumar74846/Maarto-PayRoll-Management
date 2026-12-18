@@ -174,32 +174,68 @@ aside > small {
 .gallery {
   margin: auto;
   width: min(100%, 810px);
-  background: white;
-  border-radius: 22px;
-  padding: 8px;
-  box-shadow: 0 16px 44px #84260040;
+  container-type: inline-size;
 }
 .gallery-frame {
-  overflow: hidden;
-  border-radius: 16px;
-  aspect-ratio: 3 / 2;
-  background: #fff3ec;
+  position: relative;
+  isolation: isolate;
+  aspect-ratio: 1.35;
   touch-action: pan-y pinch-zoom;
 }
-.gallery-frame img {
+.gallery-frame::before {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: 87%;
+  aspect-ratio: 1;
+  border: 7cqw solid #ffffff30;
+  border-radius: 50%;
+  z-index: -1;
+}
+.gallery-grid {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr));
+  gap: 5cqw;
+}
+.gallery-grid img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  background: #fff3ec;
+  border: clamp(4px, 1.25cqw, 9px) solid white;
+  border-radius: 4cqw;
+  box-shadow: 0 6px 18px #8c310024;
+}
+.gallery-logo {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 16%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  padding: 1.8cqw;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 4px 14px #83280040;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .gallery-frame img { animation: enter-photo .42s ease-out; }
-  @keyframes enter-photo { from { opacity: .5; transform: translateX(4%); } }
+  .gallery-grid { animation: enter-frame .42s ease-out; }
+  @keyframes enter-frame { from { opacity: .45; transform: translateX(3%); } }
 }
 .gallery-controls {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding-top: 8px;
+  position: relative;
+  margin: 7cqw auto 0;
+  width: min(100%, 250px);
+  padding: 4px;
+  background: white;
+  border-radius: 30px;
   color: #233731;
   font: 600 13px Inter, sans-serif;
   font-variant-numeric: tabular-nums;
@@ -829,7 +865,8 @@ footer button {
   .login .intro .brand { padding: 8px 12px; max-width: 100%; }
   .login .intro .brand > img { width: 46px; height: 46px; }
   .gallery { width: min(100%, 390px); }
-  .gallery-frame { aspect-ratio: 2 / 1; }
+  .gallery-frame { aspect-ratio: 1.55; }
+  .gallery-controls { margin-top: 12px; }
   .login main { padding: 22px 20px 36px; }
   aside {
     display: none;

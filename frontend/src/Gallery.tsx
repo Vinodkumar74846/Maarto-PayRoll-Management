@@ -14,17 +14,19 @@ const photos: [number, string][] = [
   [12, "Guests presenting flowers at the launch"],
   [9, "Opening ribbon across the Maarto entrance"],
 ];
-const source = (index: number) => "/assets/gallery/" + photos[index][0] + ".webp";
+const perFrame = 4;
+const frameCount = Math.ceil(photos.length / perFrame);
+const frame = (index: number) => photos.slice(index * perFrame, (index + 1) * perFrame);
 
 export default function Gallery() {
   const [index, setIndex] = useState(0);
   const [paused, pause] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [ready, setReady] = useState(false);
   const touch = useRef<number | null>(null);
-  const next = (index + 1) % photos.length;
+  const next = (index + 1) % frameCount;
   function move(step: number) {
     pause(true);
-    setIndex(i => (i + step + photos.length) % photos.length);
+    setIndex(i => (i + step + frameCount) % frameCount);
   }
   useEffect(() => {
     if (paused || !ready) return;
@@ -45,17 +47,24 @@ export default function Gallery() {
           if (Math.abs(distance) > 45) move(distance < 0 ? 1 : -1);
           touch.current = null;
         }}>
-        <img key={index} src={source(index)} alt={photos[index][1]} onLoad={() => setReady(true)}
-          onError={() => setReady(true)} />
-        {ready && !paused && <img key={next} hidden src={source(next)} alt="" fetchPriority="low" />}
+        <div className="gallery-grid" key={index}>
+          {frame(index).map(([id, description]) => (
+            <img key={id} src={"/assets/gallery/" + id + ".webp"} alt={description}
+              onLoad={() => setReady(true)} onError={() => setReady(true)} />
+          ))}
+        </div>
+        <img className="gallery-logo" src="/icons/maarto-mark.png" alt="" />
+        {ready && !paused && frame(next).map(([id]) => (
+          <img key={id} hidden src={"/assets/gallery/" + id + ".webp"} alt="" fetchPriority="low" />
+        ))}
       </div>
       <div className="gallery-controls">
         <button type="button" aria-label={paused ? "Play slideshow" : "Pause slideshow"} onClick={() => pause(!paused)}>
           <i className={paused ? "bi bi-play-fill" : "bi bi-pause-fill"} />
         </button>
-        <span aria-live={paused ? "polite" : "off"}>{String(index + 1).padStart(2, "0")} / {photos.length}</span>
-        <button type="button" aria-label="Previous photo" onClick={() => move(-1)}><i className="bi bi-arrow-left" /></button>
-        <button type="button" aria-label="Next photo" onClick={() => move(1)}><i className="bi bi-arrow-right" /></button>
+        <span aria-live={paused ? "polite" : "off"}>{String(index + 1).padStart(2, "0")} / {frameCount}</span>
+        <button type="button" aria-label="Previous frame" onClick={() => move(-1)}><i className="bi bi-arrow-left" /></button>
+        <button type="button" aria-label="Next frame" onClick={() => move(1)}><i className="bi bi-arrow-right" /></button>
       </div>
     </section>
   );
