@@ -20,17 +20,16 @@ const frame = (index: number) => photos.slice(index * perFrame, (index + 1) * pe
 
 export default function Gallery() {
   const [index, setIndex] = useState(0);
-  const [paused, pause] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [paused, pause] = useState(false);
   const [ready, setReady] = useState(false);
   const touch = useRef<number | null>(null);
   const next = (index + 1) % frameCount;
   function move(step: number) {
-    pause(true);
     setIndex(i => (i + step + frameCount) % frameCount);
   }
   useEffect(() => {
     if (paused || !ready) return;
-    const timer = window.setTimeout(() => setIndex(next), 5500);
+    const timer = window.setTimeout(() => setIndex(next), 4500);
     return () => clearTimeout(timer);
   }, [paused, ready, next]);
 

@@ -130,25 +130,27 @@ label .form-select {
 }
 .login {
   display: grid;
-  grid-template-columns: 46% auto;
+  grid-template-columns: 65% minmax(0, 1fr);
   background: white;
   min-height: 100dvh;
 }
 .login main {
   display: grid;
   place-items: center;
-  padding: 42px 24px;
+  padding: 32px clamp(16px, 2vw, 32px);
+  grid-template-columns: minmax(0, 1fr);
 }
 .login form {
-  width: min(100%, 390px);
+  width: min(100%, 430px);
+  min-width: 0;
 }
 
 .intro {
   position: relative;
   overflow: hidden;
-  padding: 24px;
+  padding: 18px 24px;
   align-items: flex-start;
-  gap: 24px;
+  gap: 16px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -173,13 +175,13 @@ aside > small {
 }
 .gallery {
   margin: auto;
-  width: min(100%, 810px);
+  width: min(100%, max(420px, (100dvh - 212px) * 1.65));
   container-type: inline-size;
 }
 .gallery-frame {
   position: relative;
   isolation: isolate;
-  aspect-ratio: 1.35;
+  aspect-ratio: 1.65;
   touch-action: pan-y pinch-zoom;
 }
 .gallery-frame::before {
@@ -198,7 +200,7 @@ aside > small {
   inset: 0;
   display: grid;
   grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr));
-  gap: 5cqw;
+  gap: 3.5cqw;
 }
 .gallery-grid img {
   width: 100%;
@@ -214,7 +216,7 @@ aside > small {
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  width: 16%;
+  width: 13%;
   aspect-ratio: 1;
   object-fit: contain;
   padding: 1.8cqw;
@@ -231,7 +233,7 @@ aside > small {
   align-items: center;
   gap: 8px;
   position: relative;
-  margin: 7cqw auto 0;
+  margin: 16px auto 0;
   width: min(100%, 250px);
   padding: 4px;
   background: white;
