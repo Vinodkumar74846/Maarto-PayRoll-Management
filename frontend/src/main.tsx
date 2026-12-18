@@ -21,7 +21,10 @@ function Brand() {
   return (
     <div className="brand">
       <img src="/icons/maarto-mark.png" width="52" height="52" alt="Maarto" />
-      <span className="wordmark" aria-hidden="true"><img src="/icons/maarto-name.png" alt="" /></span>
+      <span className="wordmark">
+        <img src="/icons/maarto-name.png" alt="" />
+        <span className="brand-tagline">Home Service &amp; Spare Parts Ecosystem</span>
+      </span>
     </div>
   );
 }
