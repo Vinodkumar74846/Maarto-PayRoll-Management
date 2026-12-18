@@ -9,7 +9,7 @@ export default defineConfig({
       filename: "sw.ts",
       injectRegister: false,
       registerType: "prompt",
-      includeAssets: ["icons/maarto.svg", "icons/maarto-wordmark.png", "icons/apple-touch-icon.png"],
+      includeAssets: ["icons/maarto-original.png", "icons/maarto-app-32.png", "icons/maarto-app-180.png"],
       manifest: {
         name: "Maarto Payroll Management",
         short_name: "Maarto Payroll",
@@ -22,10 +22,10 @@ export default defineConfig({
         background_color: "#f6f8f7",
         theme_color: "#ed5813",
         icons: [
-          { src: "/icons/maarto-192.png", sizes: "192x192", type: "image/png" },
-          { src: "/icons/maarto-512.png", sizes: "512x512", type: "image/png" },
+          { src: "/icons/maarto-app-192.png", sizes: "192x192", type: "image/png" },
+          { src: "/icons/maarto-app-512.png", sizes: "512x512", type: "image/png" },
           {
-            src: "/icons/maarto-maskable-512.png",
+            src: "/icons/maarto-app-maskable.png",
             sizes: "512x512",
             type: "image/png",
             purpose: "maskable",

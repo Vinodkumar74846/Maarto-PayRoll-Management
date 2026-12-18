@@ -65,8 +65,8 @@ class PayslipPdf {
       var e = s.employee();
       var a = s.attendance();
       var logo = com.lowagie.text.Image.getInstance(
-        PayslipPdf.class.getResource("/static/icons/maarto-wordmark.png"));
-      logo.scaleToFit(145, 40);
+        PayslipPdf.class.getResource("/static/icons/maarto-original.png"));
+      logo.scaleToFit(40, 40);
       doc.add(logo);
       doc.add(new Paragraph(s.settings().company() + "   " + s.settings().address(), body));
       var title = new Paragraph("PAYSLIP    /    " + a.period(), new Font(face, 14, Font.BOLD, green));

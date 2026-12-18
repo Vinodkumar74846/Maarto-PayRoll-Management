@@ -128,7 +128,7 @@ For EMP001 in June 2024 enter 25 present, one approved Sunday and no leave or ad
 
 Run `mvn clean verify` with the PDF font installed and `npm ci --prefix frontend` followed by `npm run build --prefix frontend`. Unit tests exercise arithmetic, PF modes, Excel and leap-year scheduling. MockMvc runs the workflow with H2 PostgreSQL mode. With Docker available, PostgresTest repeats it in PostgreSQL Testcontainers. Without Docker that class skips. To run WorkflowTest directly against an **empty disposable PostgreSQL database** set TEST_DB to its JDBC URL and TEST_PASSWORD for the postgres user and run `mvn -Dtest=WorkflowTest test`. This writes test accounts and payroll data. Never point it at live data. The PWA build generates and precaches the app shell; test with a production build because the service worker is disabled in Vite's normal development server.
 
-The sign-in page, expanded sidebar and newly generated payslip PDFs use the same artwork in `frontend/public/icons/maarto-wordmark.png`. Previously issued PDFs retain their original appearance.
+The sign-in page, admin and employee panels, and newly generated payslip PDFs use `frontend/public/icons/maarto-original.png`. The browser and installed app icons are PNG exports of this artwork. Previously issued PDFs retain their original appearance.
 
 The portal signs out after three minutes of inactivity across browser tabs. Reloading a page does not reset that timer. From Employees, Delete moves an employee to deleted history for three months. Admins can filter by DELETED and choose Restore or Delete permanently. Permanent removal requires the exact employee ID and removes linked records immediately.
 

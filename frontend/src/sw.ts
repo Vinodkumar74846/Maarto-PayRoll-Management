@@ -55,8 +55,7 @@ self.addEventListener("push", (event: PushEvent) => {
   event.waitUntil(
     self.registration.showNotification(message.title || "Maarto Payroll", {
       body: message.body || "There is a new update in your employee portal.",
-      icon: "/icons/maarto-192.png",
-      badge: "/icons/maarto-192.png",
+      icon: "/icons/maarto-app-192.png",
       data: { url },
     }),
   );

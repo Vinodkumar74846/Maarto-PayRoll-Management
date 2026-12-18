@@ -17,28 +17,11 @@ import "@fontsource/inter/latin-600.css";
 import "@fontsource/montserrat/latin-700.css";
 import "./style.css";
 
-function BrandMark() {
-  return (
-    <svg className="brand-symbol" width="36" height="36" viewBox="0 0 40 40" aria-hidden="true">
-      <path fill="#f56421" d="M1 32V8h7l12 14L32 8h7v24h-8V20L20 33 9 20v12Z" />
-      <path fill="#159163" d="M13 7h14l-7 9Z" />
-    </svg>
-  );
-}
-
 function Brand() {
   return (
     <div className="brand">
-      <img src="/icons/maarto-wordmark.png" width="196" alt="Maarto" />
-    </div>
-  );
-}
-
-function SidebarBrand() {
-  return (
-    <div className="brand sidebar-brand">
-      <img src="/icons/maarto-wordmark.png" alt="Maarto" />
-      <BrandMark />
+      <img src="/icons/maarto-original.png" width="52" height="52" alt="Maarto" />
+      <span aria-hidden="true">Maarto</span>
     </div>
   );
 }
@@ -328,7 +311,7 @@ function App() {
       {session ? (
         <div className={"shell " + (collapsed ? "fold" : "")}>
           <aside>
-            <SidebarBrand />
+            <Brand />
             {pages.map((p) => (
               <NavLink
                 key={p}
@@ -352,7 +335,7 @@ function App() {
               <button aria-label="Toggle navigation" onClick={() => toggle(!collapsed)}>
                 <i className="bi bi-list" />
               </button>
-              <strong>Maarto Private Limited</strong>
+              <strong><img className="mobile-logo" src="/icons/maarto-original.png" alt="" width="34" height="34" />Maarto Private Limited</strong>
               <AccountMenu admin={admin} />
             </header>
             {page === supportPage

@@ -121,15 +121,11 @@ label .form-select {
   font-size: 26px;
   letter-spacing: -1.4px;
 }
-.sidebar-brand {
-  min-height: 44px;
+.brand img, .mobile-logo {
+  border-radius: 22%;
+  flex-shrink: 0;
 }
-.sidebar-brand img {
-  display: block;
-  width: min(176px, 100%);
-  height: auto;
-}
-.sidebar-brand .brand-symbol {
+.mobile-logo {
   display: none;
 }
 .login {
@@ -160,8 +156,8 @@ label .form-select {
   color: white;
 }
 .intro .brand img {
-  background: white;
-  border-radius: 10px;
+  width: 64px;
+  height: 64px;
 }
 .intro h1 {
   font-size: clamp(38px, 4.1vw, 76px);
@@ -312,11 +308,12 @@ aside {
 aside .brand {
   padding-left: 8px;
 }
-.fold aside .sidebar-brand img {
-  display: none;
+.fold aside .brand {
+  padding-left: 0;
 }
-.fold aside .sidebar-brand .brand-symbol {
-  display: block;
+.fold aside .brand img {
+  width: 46px;
+  height: 46px;
 }
 aside > small {
   margin: 40px 14px 8px;
@@ -947,6 +944,13 @@ footer button {
   }
   header > strong {
     flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    line-height: 1.2;
+  }
+  .mobile-logo {
+    display: block;
   }
   .connectivity {
     flex-basis: 100%;
