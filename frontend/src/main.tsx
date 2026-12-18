@@ -1,3 +1,4 @@
+import Gallery from "./Gallery";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, NavLink, useLocation } from "react-router-dom";
@@ -78,39 +79,10 @@ function Login({ enter, manual }: { enter: (s: Session) => void; manual: () => v
     <div className="login" onFocus={wakeIfIdle} onInput={wakeIfIdle}>
       <section className="intro">
         <Brand />
-        <div className="art" aria-hidden="true">
-          <div className="orbit" />
-          <div className="paper back" />
-          <div className="paper">
-            <div className="money">₹</div>
-            <strong>PAYSLIP</strong>
-            <hr />
-            <b />
-            <b />
-            <b />
-            <hr />
-            <div className="graph">
-              {[22, 39, 28, 54, 45, 73, 84].map((v) => (
-                <span key={v} style={{ height: v }} />
-              ))}
-            </div>
-          </div>
-          <div className="seal">
-            <i className="bi bi-check-lg" />
-          </div>
-        </div>
-        <div>
-          <small>MAARTO PRIVATE LIMITED</small>
-          <h1>
-            Every payday,
-            <br />
-            in one place.
-          </h1>
-        </div>
+        <Gallery />
       </section>
       <main>
         <form onSubmit={submit} onSubmitCapture={manual} onInput={manual} autoComplete="off">
-          <Brand />
           <div className="kicker">ACCOUNT ACCESS</div>
           <h1>
             {mode === "login" ? "Welcome back" : mode === "forgot" ? "Forgot password?" : "New password"}

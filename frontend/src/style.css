@@ -142,13 +142,13 @@ label .form-select {
 .login form {
   width: min(100%, 390px);
 }
-.login form .brand {
-  display: none;
-}
+
 .intro {
   position: relative;
   overflow: hidden;
-  padding: 6vh 5vw 8vh;
+  padding: 24px;
+  align-items: flex-start;
+  gap: 24px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -159,11 +159,6 @@ label .form-select {
   width: 64px;
   height: 64px;
 }
-.intro h1 {
-  font-size: clamp(38px, 4.1vw, 76px);
-  line-height: 1.07;
-}
-.intro small,
 .kicker,
 aside > small {
   font-size: 10.5px;
@@ -172,97 +167,53 @@ aside > small {
   display: block;
   margin-bottom: 10px;
 }
-.intro small {
-  color: white;
-}
+
 .kicker {
   color: var(--green);
 }
-.art {
-  height: 360px;
-  position: relative;
-  display: grid;
-  place-items: center;
-  isolation: isolate;
-}
-.orbit,
-.paper,
-.seal {
-  position: absolute;
-}
-.orbit {
-  width: 380px;
-  aspect-ratio: 1;
-  border: 1px solid #ffffff55;
-  border-radius: 100%;
-  box-shadow:
-    0 0 0 58px #fff1,
-    0 0 0 120px #fff1;
-  z-index: -1;
-}
-.paper {
-  width: 208px;
-  height: 262px;
+.gallery {
+  margin: auto;
+  width: min(100%, 810px);
   background: white;
-  border-radius: 17px;
-  box-shadow: 0 18px 40px #91351047;
-  transform: rotate(-9deg);
-  padding: 22px;
-  color: var(--ink);
-  font: 700 15px Montserrat;
-  letter-spacing: 1px;
+  border-radius: 22px;
+  padding: 8px;
+  box-shadow: 0 16px 44px #84260040;
 }
-.back {
-  transform: rotate(12deg) translate(14px, -6px);
-  background: #ffe1c2;
+.gallery-frame {
+  overflow: hidden;
+  border-radius: 16px;
+  aspect-ratio: 3 / 2;
+  background: #fff3ec;
+  touch-action: pan-y pinch-zoom;
 }
-.paper b {
-  display: block;
-  height: 7px;
-  border-radius: 7px;
-  background: var(--line);
-  margin-bottom: 9px;
+.gallery-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
-.paper b:nth-of-type(2) {
-  width: 70%;
+@media (prefers-reduced-motion: no-preference) {
+  .gallery-frame img { animation: enter-photo .42s ease-out; }
+  @keyframes enter-photo { from { opacity: .5; transform: translateX(4%); } }
 }
-.money,
-.seal {
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-}
-.money {
-  display: inline-grid;
-  width: 39px;
-  height: 39px;
-  background: var(--cream);
-  color: var(--orange);
-  font-size: 23px;
-  margin-right: 10px;
-}
-.graph {
+.gallery-controls {
   display: flex;
-  align-items: end;
-  gap: 7px;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  color: #233731;
+  font: 600 13px Inter, sans-serif;
+  font-variant-numeric: tabular-nums;
 }
-.graph span {
-  background: #ff8848;
-  border-radius: 4px 4px 0 0;
-  flex: 1;
+.gallery-controls span { margin-right: auto; }
+.gallery-controls button {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #fff0e7;
+  color: #983600;
+  font-size: 19px;
 }
-.graph span:last-child {
-  background: var(--green);
-}
-.seal {
-  width: 82px;
-  height: 82px;
-  background: #087952;
-  transform: translate(108px, 86px);
-  font-size: 46px;
-  border: 5px solid white;
-  box-shadow: 0 10px 24px #3333;
-}
+.gallery-controls button:hover { background: #ffddc7; }
 .login p {
   margin: 10px 0 30px;
 }
@@ -874,11 +825,12 @@ footer button {
   .login {
     display: block;
   }
-  .login form .brand {
-    display: flex;
-    margin-bottom: 54px;
-  }
-  .intro,
+  .login .intro { padding: 12px 16px 16px; gap: 12px; }
+  .login .intro .brand { padding: 8px 12px; max-width: 100%; }
+  .login .intro .brand > img { width: 46px; height: 46px; }
+  .gallery { width: min(100%, 390px); }
+  .gallery-frame { aspect-ratio: 2 / 1; }
+  .login main { padding: 22px 20px 36px; }
   aside {
     display: none;
   }
