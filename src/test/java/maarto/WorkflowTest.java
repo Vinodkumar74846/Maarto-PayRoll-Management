@@ -370,6 +370,37 @@ class WorkflowTest {
   }
 
   @Test
+  void employeeCanOnlyEditOwnPersonalDetails() throws Exception {
+    String path = "/api/v1/employee/profile", auth = "Authorization";
+    String owner = login("emp01@maarto.com"), other = login("emp02@maarto.com"), admin = login("admin");
+    var before = json.readTree(mvc.perform(get(path).header(auth, owner)).andReturn().getResponse().getContentAsString());
+    var second = mvc.perform(get(path).header(auth, other)).andReturn().getResponse().getContentAsString();
+    var form = json.createObjectNode().put("version", before.path("version").asLong())
+      .put("dateOfBirth", "1995-06-10").put("pan", "abcde1234f").put("area", "Central")
+      .put("city", "Pune").put("pincode", "411001").put("state", "Maharashtra")
+      .put("id", json.readTree(second).path("id").asLong()).put("email", "other@example.test")
+      .put("gross", 1).put("bank", "changed").put("password", "changed");
+    mvc.perform(put(path).header(auth, admin).contentType("application/json").content(form.toString()))
+      .andExpect(status().isForbidden());
+    mvc.perform(put(path).header(auth, owner).contentType("application/json")
+      .content(form.deepCopy().put("dateOfBirth", "2100-01-01").toString())).andExpect(status().is4xxClientError());
+    mvc.perform(put(path).header(auth, owner).contentType("application/json").content(form.toString()))
+      .andExpect(status().isOk()).andExpect(jsonPath("$.data.pan").value("ABCDE1234F"));
+    var saved = json.readTree(mvc.perform(get(path).header(auth, owner)).andReturn().getResponse().getContentAsString());
+    var expected = (ObjectNode) before.path("data");
+    for (String field : new String[]{"dateOfBirth","area","city","pincode","state"}) expected.set(field, form.get(field));
+    expected.put("pan", "ABCDE1234F");
+    assertEquals(expected, saved.path("data"));
+    mvc.perform(get(path).header(auth, other)).andExpect(content().json(second));
+    mvc.perform(put(path).header(auth, owner).contentType("application/json").content(form.toString()))
+      .andExpect(status().isUnprocessableEntity());
+    for (String token : new String[]{owner, admin})
+      mvc.perform(post("/api/v1/auth/browser/change-password").header(auth, token).header("X-Maarto","1")
+        .contentType("application/json").content("{\"currentPassword\":\"wrong\",\"newPassword\":\"Example123\"}"))
+        .andExpect(token.equals(owner) ? status().isForbidden() : status().isBadRequest());
+  }
+
+  @Test
   void lifecycle() throws Exception {
     String root = "/api/v1/admin/",
       user = "/api/v1/employee/",

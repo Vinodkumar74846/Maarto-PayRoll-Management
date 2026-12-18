@@ -378,6 +378,12 @@ header button {
   font-size: 14px;
   padding: 8px 12px;
 }
+.admin-menu .dropdown-toggle span {
+  max-width: min(30vw, 240px);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .admin-menu .bi-person-circle {
   color: var(--green);
   font-size: 22px;

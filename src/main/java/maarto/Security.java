@@ -439,7 +439,7 @@ class AuthController {
   }
 
   @PostMapping(value = "/browser/change-password", headers = "X-Maarto=1")
-  @org.springframework.security.access.prepost.PreAuthorize("isAuthenticated()")
+  @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
   ResponseEntity<?> browserChangePassword(@RequestBody @Valid PasswordChange input) {
     return browserSession(identity.changePassword(input.currentPassword(), input.newPassword()));
   }

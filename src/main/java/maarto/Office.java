@@ -67,6 +67,16 @@ record Edit(@Valid @NotNull Person data, String password, Long version) {}
 
 record Profile(long id, long version, boolean enabled, Instant deletedAt, Person data) {}
 
+record PersonalUpdate(
+  @NotNull Long version,
+  @Past LocalDate dateOfBirth,
+  @NotNull @Size(max = 30) String pan,
+  @NotNull @Size(max = 120) String area,
+  @NotNull @Size(max = 120) String city,
+  @NotNull @Size(max = 20) String pincode,
+  @NotNull @Size(max = 120) String state
+) {}
+
 final class EmployeeLimits {
 
   static final int MAX_EMPLOYEES = 50;
@@ -212,6 +222,21 @@ class Office {
 
   Profile me() {
     return Mapper.profile(found(staff.findByAccountId(current())));
+  }
+
+  Profile updateMyProfile(PersonalUpdate input) {
+    var employee = found(staff.findByAccountId(current()));
+    require(employee.version == input.version(), "Your profile changed. Reload before editing.");
+    employee.dateOfBirth = input.dateOfBirth();
+    employee.pan = input.pan().strip().toUpperCase(Locale.ROOT);
+    employee.area = input.area().strip();
+    employee.city = input.city().strip();
+    employee.pincode = input.pincode().strip();
+    employee.state = input.state().strip();
+    employee.updatedAt = Instant.now();
+    staff.flush();
+    ledger.log("Updated own profile " + employee.id);
+    return Mapper.profile(employee);
   }
 
   Profile get(long id) {

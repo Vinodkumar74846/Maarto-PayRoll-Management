@@ -212,19 +212,28 @@ const icons: Record<string, string> = {
   "Change Password": "key",
 };
 const slug = (name: string) => name.toLowerCase().replaceAll(" ", "-");
-function AdminMenu() {
+function AccountMenu({ admin }: { admin: boolean }) {
+  const [name, setName] = useState(admin ? "Admin" : "Employee");
+  useEffect(() => {
+    if (admin) return;
+    const controller = new AbortController();
+    api.get("/employee/profile", { signal: controller.signal })
+      .then(({ data }) => setName(data.data.person))
+      .catch(() => {});
+    return () => controller.abort();
+  }, [admin]);
   const [filter, setFilter] = useState("");
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const items = ["Profile", "Settings", "Change Password", "Logout"]
+  const items = (admin ? ["Profile", "Settings", "Change Password", "Logout"] : ["Profile", "Settings", "Logout"])
     .filter(name => name.toLowerCase().includes(filter.trim().toLowerCase()));
   return (
     <Dropdown align="end" className="admin-menu" show={open} onToggle={next => {
       setOpen(next);
       setFilter("");
     }}>
-      <Dropdown.Toggle ref={trigger} id="admin-menu" variant="light">
-        <i className="bi bi-person-circle" aria-hidden="true" /> Admin
+      <Dropdown.Toggle ref={trigger} id={admin ? "admin-menu" : "employee-menu"} variant="light">
+        <i className="bi bi-person-circle" aria-hidden="true" /> <span title={name}>{name}</span>
       </Dropdown.Toggle>
       <Dropdown.Menu>
         <input type="search" className="form-control form-control-sm mb-2"
@@ -308,10 +317,10 @@ function App() {
   const pages = session
     ? admin
       ? ["Homepage", "Employees", "Attendance", "Payslips", "Notifications", "Settings", supportPage, "Change Password"]
-      : ["Homepage", "Attendance", "Payslips", "Notifications", "Settings", supportPage, "Change Password"]
+      : ["Homepage", "Attendance", "Payslips", "Notifications", "Settings", supportPage]
     : [];
   const employeeId = admin && /^employees\/\d+$/.test(path) ? path.split("/")[1] : undefined;
-  const page = admin && path === "profile" ? "Profile" : employeeId
+  const page = path === "profile" ? "Profile" : employeeId
     ? "Employee Details"
     : pages.find((x) => slug(x) === path) || "Homepage";
   return (
@@ -344,11 +353,7 @@ function App() {
                 <i className="bi bi-list" />
               </button>
               <strong>Maarto Private Limited</strong>
-              {admin ? <AdminMenu /> : (
-                <button className="btn btn-light header-logout" onClick={logout}>
-                  <i className="bi bi-box-arrow-right" /> Logout
-                </button>
-              )}
+              <AccountMenu admin={admin} />
             </header>
             {page === supportPage
               ? <Support admin={admin} notify={notify} />

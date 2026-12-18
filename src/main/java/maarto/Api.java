@@ -406,6 +406,11 @@ class EmployeeApi {
     return office.me();
   }
 
+  @PutMapping("/profile")
+  Profile updateProfile(@Valid @RequestBody PersonalUpdate input) {
+    return office.updateMyProfile(input);
+  }
+
   @GetMapping("/attendance")
   PageView<Attendance> attendance(@ParameterObject Query q) {
     return directory.attendance(q, true, false);

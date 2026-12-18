@@ -234,6 +234,57 @@ function EmployeeDetails({ profile }: { profile: Row }) {
   );
 }
 
+const personalFields = ["dateOfBirth", "pan", "area", "city", "pincode", "state"];
+
+function MyProfile({ profile, saved }: { profile: Row; saved: (value: Row) => void }) {
+  const [editing, edit] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, fail] = useState("");
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const data: Row = { version: profile.version };
+    for (const key of personalFields) data[key] = form.get(key);
+    data.dateOfBirth ||= null;
+    setBusy(true);
+    fail("");
+    try {
+      const response = await api.put("/employee/profile", data);
+      saved(response.data);
+      edit(false);
+    } catch (e) {
+      fail((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="panel">
+      <div className="bar">
+        <h3>{profile.data.person} · {profile.data.code}</h3>
+        {!editing && <button className="btn btn-primary" onClick={() => edit(true)}>Edit profile</button>}
+      </div>
+      {editing ? (
+        <form onSubmit={submit} className="fields mt-3">
+          {personalFields.map(key => (
+            <label key={key}>{label(key)}
+              <input name={key} className="form-control" type={key === "dateOfBirth" ? "date" : "text"}
+                inputMode={key === "pincode" ? "numeric" : undefined}
+                maxLength={key === "pan" ? 30 : key === "pincode" ? 20 : 120}
+                defaultValue={profile.data[key] ?? ""} />
+            </label>
+          ))}
+          {error && <div className="alert alert-danger" role="alert">{error}</div>}
+          <div className="buttons">
+            <button disabled={busy} type="button" className="btn btn-light" onClick={() => { fail(""); edit(false); }}>Cancel</button>
+            <button disabled={busy} className="btn btn-primary">Save changes</button>
+          </div>
+        </form>
+      ) : <Details data={profile.data} />}
+    </section>
+  );
+}
+
 function PasswordSettings({ notify }: { notify: (message: string) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState("");
@@ -307,11 +358,11 @@ export default function Workspace({
     staff = page === "Employees",
     attendance = page === "Attendance",
     settings = page === "Settings" && admin,
-    profile = admin ? page === "Profile" : page === "Settings",
+    profile = page === "Profile" || (!admin && page === "Settings"),
     slips = page === "Payslips",
     employeeDetails = page === "Employee Details",
     notifications = page === "Notifications",
-    passwordChange = page === "Change Password";
+    passwordChange = admin && page === "Change Password";
   const [month, setMonth] = useState(
     overview && !admin ? "" : admin ? sessionStorage.getItem("period") || months : "",
   );
@@ -592,9 +643,20 @@ export default function Workspace({
         </div>
       ) : busy && (settings || profile || overview) ? (
         <Spinner />
+      ) : profile && !admin && page === "Profile" ? (
+        <MyProfile profile={result} saved={value => { set(value); notify("Profile updated."); }} />
       ) : settings || profile ? (
         <section className="panel">
-          <Details data={profile && !admin ? result.data : result} />
+          {profile && !admin ? (
+            <>
+              <h3>Account settings</h3>
+              <Details data={{ email: result.data.email, code: result.data.code }} />
+              <div className="buttons">
+                <Link className="btn btn-light" to="/profile">Profile</Link>
+                <Link className="btn btn-light" to="/notifications">Notification settings</Link>
+              </div>
+            </>
+          ) : <Details data={result} />}
           {settings && (
             <button className="btn btn-primary" onClick={() => action("Settings", result)}>
               Edit settings
