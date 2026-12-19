@@ -63,16 +63,16 @@ class PayrollTest {
   @Test
   void example() {
     var s = run(0, 0, 30, Basis.GROSS, true, false);
-    assertEquals("720.00", s.daily().toString());
-    assertEquals("18720.00", s.gross().toString());
+    assertEquals("600.00", s.daily().toString());
+    assertEquals("18600.00", s.gross().toString());
     assertEquals("2160.00", s.deducted().toString());
-    assertEquals("16560.00", s.net().toString());
+    assertEquals("16440.00", s.net().toString());
     assertEquals("1800.00", s.employerPf().toString());
   }
 
   @Test
   void unpaidAndHalfOnce() {
-    assertEquals("15480.00", run(1, 1, 31, Basis.GROSS, true, true).net().toString());
+    assertEquals("15540.00", run(1, 1, 31, Basis.GROSS, true, true).net().toString());
   }
 
   @Test
@@ -88,7 +88,26 @@ class PayrollTest {
     var base = run(0, 0, 31, Basis.GROSS, false, false);
     var a = new Attendance(1L, 0, "E", "Person", "2026-12", 31, 27, 25, 0, 0, 2, 0, valueOf(2), "");
     var result = new PayrollCalculationService().calculate(base.employee(), base.settings(), a, LocalDate.now(), null);
-    assertEquals("1333.33", result.deducted().toString());
+    assertEquals("1200.00", result.deducted().toString());
+  }
+
+  @Test
+  void octoberMonthlySalaryAndPfOverride() {
+    var s = run(0, 0, 31, Basis.GROSS, true, false).settings();
+    var e = new Person("E", "Person", "e@example.org", "Sales", "Rep", LocalDate.MIN,
+      "", "", "", "", "", "", valueOf(25000), valueOf(12000), true);
+    var engine = new PayrollCalculationService();
+    var date = LocalDate.of(2026, 10, 31);
+    var full = new Attendance(1L, 0, "E", "Person", "2026-10", 31, 27, 27, 0, 0, 0, 0, ZERO, "");
+    var example = new Attendance(1L, 0, "E", "Person", "2026-10", 31, 27, 26, 4, 0, 1, 0, ONE, "");
+    assertEquals("25000.00", engine.calculate(e, s, full, date, null, false).net().toString());
+    var result = engine.calculate(e, s, example, date, null, false);
+    assertEquals("833.33", result.daily().toString());
+    assertEquals("3333.33", result.earnings().get("Sunday pay").toString());
+    assertEquals("833.33", result.deductions().get("Unpaid leave").toString());
+    assertEquals("27500.00", result.net().toString());
+    assertEquals("24500.00", engine.calculate(e, s, example, date, null, true).net().toString());
+    assertEquals("24500.00", engine.calculate(e, s, example, date, null).net().toString());
   }
 
   @Test

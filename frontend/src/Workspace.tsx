@@ -416,7 +416,7 @@ export default function Workspace({
     };
   }, [month, search, sort, index, revision, state, page, admin, employeeCode, employeeId, notifications, passwordChange]);
   const rows: Row[] = result.items || [];
-  const action = (kind: string, row?: Row, action?: string) => open({ kind, row, action, ids });
+  const action = (kind: string, row?: Row, action?: string) => open({ kind, row, action, ids, selected: rows.filter(r => ids.includes(r.id)) });
   function saveFile(url: string, name: string, query = {}) {
     download(base + url, name, query).catch((e) => notify(e.message));
   }

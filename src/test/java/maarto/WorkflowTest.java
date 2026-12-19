@@ -477,7 +477,7 @@ class WorkflowTest {
           .content(input)
       )
       .andExpect(status().isOk())
-      .andExpect(jsonPath("$.data.net").value(16560.0))
+      .andExpect(jsonPath("$.data.net").value(16440.0))
       .andReturn();
     long id = json.readTree(result.getResponse().getContentAsString()).get("id").asLong();
     mvc
@@ -693,12 +693,12 @@ class WorkflowTest {
       .content("""
         {"attendanceId":%d,"payDate":"2026-11-30","adjustments":{"advance":1000}}
         """.formatted(novemberId))).andExpect(status().isOk())
-      .andExpect(jsonPath("$.data.daily").value(720.0))
-      .andExpect(jsonPath("$.data.earnings['Sunday pay']").value(2160.0))
-      .andExpect(jsonPath("$.data.deductions['Unpaid leave']").value(5040.0))
-      .andExpect(jsonPath("$.data.deductions['Half-day deduction']").value(3240.0))
+      .andExpect(jsonPath("$.data.daily").value(600.0))
+      .andExpect(jsonPath("$.data.earnings['Sunday pay']").value(1800.0))
+      .andExpect(jsonPath("$.data.deductions['Unpaid leave']").value(4200.0))
+      .andExpect(jsonPath("$.data.deductions['Half-day deduction']").value(2700.0))
       .andExpect(jsonPath("$.data.deductions['Advance recovery']").value(1000.0))
-      .andExpect(jsonPath("$.data.net").value(8720.0)).andReturn();
+      .andExpect(jsonPath("$.data.net").value(9740.0)).andReturn();
     long payId = json.readTree(novemberPay.getResponse().getContentAsString()).get("id").asLong();
     String change = root + "payroll/" + payId + "/";
     mvc.perform(post(change + "approve?version=0").header(auth, admin)).andExpect(status().isOk());
@@ -709,7 +709,7 @@ class WorkflowTest {
       var resources = reader.getPageN(1).getAsDict(com.lowagie.text.pdf.PdfName.RESOURCES);
       assertNotNull(resources.getAsDict(com.lowagie.text.pdf.PdfName.XOBJECT));
       String text = new com.lowagie.text.pdf.parser.PdfTextExtractor(reader).getTextFromPage(1);
-      for (String part : new String[]{"Advance recovery", "1000.00", "8720.00", "Sunday pay", "3240.00"})
+      for (String part : new String[]{"Advance recovery", "1000.00", "9740.00", "Sunday pay", "2700.00"})
         assertTrue(text.contains(part), part);
     }
     var partial = new org.springframework.mock.web.MockMultipartFile("file", "partial.csv", "text/csv",

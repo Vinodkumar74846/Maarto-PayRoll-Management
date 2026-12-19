@@ -32,7 +32,12 @@ record Adjustments(
   }
 }
 
-record Request(@NotNull @Positive Long attendanceId, @NotNull LocalDate payDate, Adjustments adjustments) {}
+record Request(@NotNull @Positive Long attendanceId, @NotNull LocalDate payDate, Adjustments adjustments,
+               Boolean deductPf) {
+  Request(Long attendanceId, LocalDate payDate, Adjustments adjustments) {
+    this(attendanceId, payDate, adjustments, null);
+  }
+}
 
 record Snapshot(
   Person employee,
@@ -68,18 +73,23 @@ public class PayrollCalculationService {
   }
 
   Snapshot calculate(Person e, Settings s, Attendance a, LocalDate date, Adjustments input) {
+    return calculate(e, s, a, date, input, null);
+  }
+
+  Snapshot calculate(Person e, Settings s, Attendance a, LocalDate date, Adjustments input, Boolean deductPf) {
+    boolean employeePf = deductPf == null ? e.applicable() : deductPf;
     var x = input == null ? Adjustments.none() : input;
-    int divisor = a.scheduled();
-    require(divisor > 0, "Cannot calculate pay for a month with no scheduled working days.");
+    final int divisor = 30;
+    require(a.scheduled() > 0, "Cannot calculate pay for a month with no scheduled working days.");
     var wage = switch (s.basis()) {
       case BASIC_DA -> e.basic();
       case CEILING -> e.basic().min(s.ceiling());
       default -> e.gross();
     };
-    if (!e.applicable()) wage = ZERO;
-    else require(wage.signum() > 0, "PF wage basis must be positive");
-    var pf =
-      e.applicable() && s.basis() == Basis.FIXED ? s.fixed() : wage.multiply(s.rate()).movePointLeft(2);
+    if (employeePf || e.applicable()) require(wage.signum() > 0, "PF wage basis must be positive");
+    var pf = s.basis() == Basis.FIXED ? s.fixed() : wage.multiply(s.rate()).movePointLeft(2);
+    // The payroll override affects only the employee deduction.
+    var employerPf = e.applicable() ? wage.multiply(s.employer()).movePointLeft(2) : ZERO;
     var earnings = new LinkedHashMap<String, BigDecimal>();
     earnings.put("Monthly salary", money(e.gross()));
     earnings.put("Sunday pay", days(e.gross(), valueOf(a.sundays()), divisor));
@@ -87,7 +97,7 @@ public class PayrollCalculationService {
     earnings.put("Bonus", amount(x.bonus()));
     earnings.put("Additional earnings", amount(x.additional()));
     var deductions = new LinkedHashMap<String, BigDecimal>();
-    deductions.put("Employee PF", money(pf));
+    deductions.put("Employee PF", money(employeePf ? pf : ZERO));
     deductions.put("Unpaid leave", days(e.gross(), valueOf(a.unpaid()), divisor));
     deductions.put("Half-day deduction", days(e.gross(), valueOf(a.halves()), divisor * 2));
     deductions.put("ESI", amount(x.esi()));
@@ -104,7 +114,7 @@ public class PayrollCalculationService {
       a,
       date,
       days(e.gross(), ONE, divisor),
-      money(wage.multiply(s.employer()).movePointLeft(2)),
+      money(employerPf),
       earnings,
       deductions,
       gross,

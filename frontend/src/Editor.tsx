@@ -124,6 +124,11 @@ type Props = { dialog: Row; close: () => void; done: (message: string) => void; 
 export default function Editor({ dialog, close, done, month, base }: Props) {
   const { kind, row = {}, action } = dialog;
   const edit = !!row.id;
+  const [pfOverrides, setPfOverrides] = useState<Record<number, boolean>>({});
+  const calculations: Row[] = kind === "Batch" ? dialog.selected : kind === "Calculate" ? [row] : [];
+  const deductPf = (entry: Row): boolean | undefined =>
+    pfOverrides[entry.id] ?? dialog.options.find((o: Row) => o.code === entry.code)?.applicable;
+  const missingPf = calculations.some(entry => deductPf(entry) === undefined);
   const deleting = kind === "Delete attendance";
   const [error, fail] = useState(""),
     [employeeSearch, searchEmployees] = useState(""),
@@ -184,6 +189,7 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
   const submit = handleSubmit(async (values) => {
     fail("");
     try {
+      if (missingPf) return;
       if (deleting) {
         await api.delete("/admin/attendance/" + row.id, { params: { version: row.version } });
         done("Attendance deleted for " + row.code + " · " + row.period);
@@ -238,11 +244,11 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
       } else if (kind === "Settings") await api.put("/admin/settings", values);
       else if (kind === "Calculate") {
         const { payDate, ...adjustments } = values;
-        await api.post("/admin/payroll/calculate", { attendanceId: row.id, payDate, adjustments });
+        await api.post("/admin/payroll/calculate", { attendanceId: row.id, payDate, adjustments, deductPf: deductPf(row) });
       } else if (kind === "Batch")
         await api.post(
           "/admin/payroll/bulk-calculate",
-          dialog.ids.map((attendanceId: number) => ({ attendanceId, payDate: values.payDate })),
+          calculations.map(entry => ({ attendanceId: entry.id, payDate: values.payDate, deductPf: deductPf(entry) })),
         );
       else if (kind === "Preview") {
         await download(
@@ -354,8 +360,24 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
             Selected attendance rows will be calculated with no adjustments. A duplicate cancels the batch.
           </p>
         )}
-        {kind === "Settings" && (
-          <p>Daily rate = monthly salary ÷ scheduled days. Changes apply to new calculations.</p>
+        {calculations.length > 0 && (
+          <fieldset className="mb-3">
+            <legend className="fs-6 fw-semibold">Deduct employee PF</legend>
+            <p>Applies to this payroll only. Employer PF stays unchanged.</p>
+            {calculations.map(entry => (
+              <label className="d-flex align-items-center gap-2 mb-2" key={entry.id}>
+                <input type="checkbox" className="form-check-input mt-0"
+                  disabled={isSubmitting || deductPf(entry) === undefined}
+                  checked={deductPf(entry) ?? false}
+                  onChange={event => setPfOverrides({ ...pfOverrides, [entry.id]: event.target.checked })} />
+                Deduct PF for {entry.person} ({entry.code})
+              </label>
+            ))}
+            {missingPf && <p role="status">Waiting for employee PF settings. Reload Attendance if unavailable.</p>}
+          </fieldset>
+        )}
+        {(kind === "Settings" || calculations.length > 0) && (
+          <p>Daily rate = monthly salary / 30. Changes apply to new calculations.</p>
         )}
         {kind === "Attendance" && (
           <div className="note" aria-live="polite">
@@ -485,7 +507,7 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
             className={deleting || action === "Delete permanently" ? "btn btn-danger" : "btn btn-primary"}
             type="submit"
             form="editor"
-            disabled={isSubmitting || (action === "Delete permanently" && watch("confirmCode") !== row.data.code) || (kind === "Import" && !file) ||
+            disabled={isSubmitting || missingPf || (action === "Delete permanently" && watch("confirmCode") !== row.data.code) || (kind === "Import" && !file) ||
               (kind === "Attendance" && (!schedule || !!invalid || !dialog.options.some((o: Row) => o.code === code && o.enabled)))}
           >
             {isSubmitting ? (

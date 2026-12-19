@@ -98,7 +98,8 @@ class PayrollService {
       office.settings(),
       Mapper.attendance(m),
       input.payDate(),
-      input.adjustments()
+      input.adjustments(),
+      input.deductPf()
     );
     Pay p = new Pay();
     p.monthly = m;
