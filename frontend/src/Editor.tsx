@@ -23,7 +23,9 @@ export const label = (s: string) =>
       employer: "Employer PF (%)",
       applicable: "Deduct PF from salary",
       email: "Login email (username)",
-      halves: "Half days (included in Present)",
+      fullDays: "Present (full days only)",
+      present: "Total attended days",
+      halves: "Half days",
       sundays: "Sundays worked",
       paid: "Paid leave",
       unpaid: "Unpaid leave",
@@ -110,7 +112,7 @@ export function Breakdown({ row }: { row: Row }) {
 const fields: Record<string, string> = {
   Employees:
     "sectionPersonal code person email password confirmPassword sectionEmployment department designation joined dateOfBirth gross basic applicable pan uan member sectionBank bank numberText ifsc sectionAddress area city pincode state",
-  Attendance: "code period present halves paid unpaid sundays remarks",
+  Attendance: "code period fullDays halves paid unpaid sundays remarks",
   Settings: "company address basis rate employer ceiling fixed",
   Calculate: "payDate incentives bonus additional esi tds professionalTax advance other",
   Batch: "payDate",
@@ -119,7 +121,7 @@ const numbers =
   "gross basic rate employer ceiling fixed incentives bonus additional esi tds professionalTax advance other".split(
     " ",
   );
-const counts = "present paid unpaid halves sundays".split(" ");
+const counts = "fullDays paid unpaid halves sundays".split(" ");
 type Props = { dialog: Row; close: () => void; done: (message: string) => void; month: string; base: string };
 export default function Editor({ dialog, close, done, month, base }: Props) {
   const { kind, row = {}, action } = dialog;
@@ -146,23 +148,29 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
       kind === "Employees"
         ? row.data || { applicable: true }
         : kind === "Attendance"
-          ? { code: dialog.employeeCode, period: month, present: 0, paid: 0, halves: 0, sundays: 0, ...row }
+          ? {
+              code: row.code ?? dialog.employeeCode, period: row.period ?? month, version: row.version,
+              // The API returns all visits. Split them only for manual entry.
+              fullDays: (row.present ?? 0) - (row.halves ?? 0), halves: row.halves ?? 0,
+              paid: row.paid ?? 0, sundays: row.sundays ?? 0, remarks: row.remarks ?? "",
+            }
           : kind === "Settings"
             ? row
             : { payDate: new Date().toLocaleDateString("sv-SE") },
   });
   const code = watch("code"),
     period = watch("period");
-  const present = Number(watch("present")) || 0;
+  const fullDays = Number(watch("fullDays")) || 0;
   const halves = Number(watch("halves")) || 0;
   const paid = Number(watch("paid")) || 0;
   const sundays = Number(watch("sundays")) || 0;
-  const unpaid = schedule ? schedule.scheduled - present - paid : 0;
+  const attended = fullDays + halves;
+  const unpaid = schedule ? schedule.scheduled - attended - paid : 0;
   const employeeOptions = (dialog.options as Row[]).filter((o) =>
     (o.code + " " + o.person).toLowerCase().includes(employeeSearch.trim().toLowerCase()));
   const invalid = !schedule ? "" :
-    halves > present ? "Half days cannot exceed days present." :
-    unpaid < 0 ? "Present and paid leave exceed the scheduled days." :
+    [fullDays, halves, paid, sundays].some(n => !Number.isInteger(n) || n < 0) ? "Enter whole, non-negative day counts." :
+    unpaid < 0 ? "Full days, half days and paid leave exceed the scheduled days." :
     sundays > schedule.sundays ? "There are only " + schedule.sundays + " available Sundays." : "";
   useEffect(() => {
     setSchedule(undefined);
@@ -239,7 +247,7 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
         await api({
           method: edit ? "put" : "post",
           url: "/admin/attendance/" + (edit ? row.id : "manual"),
-          data: { ...values, code, unpaid },
+          data: { code, period, present: attended, halves, paid, unpaid, sundays, remarks: values.remarks, version: row.version },
         });
       } else if (kind === "Settings") await api.put("/admin/settings", values);
       else if (kind === "Calculate") {
@@ -382,10 +390,13 @@ export default function Editor({ dialog, close, done, month, base }: Props) {
         {kind === "Attendance" && (
           <div className="note" aria-live="polite">
             {schedule && <strong>{schedule.calendarDays} calendar days · {schedule.scheduled} scheduled · {schedule.sundays} Sundays</strong>}
-            <div>Count each visit once in Present, including half days. Enter Sunday work separately.</div>
+            <div>Enter full days and half days separately. Each half day counts as one visit at half pay.</div>
             {schedule && (invalid ? <div className="text-danger" role="alert">{invalid}</div> :
-              <div>{present - halves} full days + {halves} half days + {paid} paid leave + {sundays} Sundays
-                {" = "}<strong>{present - halves / 2 + paid + sundays} days of pay</strong></div>)}
+              <>
+                <div>{fullDays} full days + {halves} half days = <strong>{attended} attended days</strong></div>
+                <div>Paid leave: {paid} &middot; Unpaid leave: {unpaid} &middot; Sundays worked: {sundays}</div>
+                <div>Salary adjustment: deduct {unpaid + halves / 2} days and add {sundays} Sundays.</div>
+              </>)}
           </div>
         )}
         {kind === "Attendance" && !edit && (

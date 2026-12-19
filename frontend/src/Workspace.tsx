@@ -102,7 +102,7 @@ function EmployeeOverview({
                     <div className="month-metrics">
                       {[
                         ["Scheduled", attendance.scheduled],
-                        ["Present", attendance.present],
+                        ["Total attended days", attendance.present],
                         ["Paid leave", attendance.paid],
                         ["Unpaid leave", attendance.unpaid],
                         ["Half days", attendance.halves],
@@ -423,13 +423,14 @@ export default function Workspace({
   const columns = staff
     ? ["serial", "person", "designation", "dateOfBirth", "state"]
     : attendance
-      ? ["person", "period", "scheduled", "present", "paid", "unpaid", "halves", "sundays", "loss"]
+      ? ["person", "period", "scheduled", "fullDays", "halves", "present", "paid", "unpaid", "sundays", "loss"]
       : ["person", "period", "gross", "deducted", "net", "state"];
   const showMonth = attendance || page === "Payroll" || slips;
   const canFilter = staff || page === "Payroll" || (slips && admin);
   function cell(r: Row, k: string) {
     const data = staff ? r.data : attendance ? r : r.data;
     const person = staff || attendance ? data : data.employee;
+    if (k === "fullDays") return data.present - data.halves;
     if (k === "serial") return index * size + rows.indexOf(r) + 1;
     if (k === "person")
       return (
