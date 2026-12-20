@@ -836,7 +836,7 @@ footer button {
   float: right;
   color: var(--green);
 }
-@media (min-width: 800px) {
+@media (min-width: 800px) and (pointer: fine), (min-width: 1101px) {
   .fold aside span,
   .fold aside small {
     display: none;
@@ -859,11 +859,11 @@ footer button {
     font-size: 23px;
   }
 }
-@media (max-width: 799px) {
+@media (max-width: 799px), (max-width: 1100px) and (any-pointer: coarse) {
   .login {
     display: block;
   }
-  .login .intro { padding: 12px 16px 16px; gap: 12px; }
+  .login .intro { padding: calc(12px + env(safe-area-inset-top)) 16px 16px; gap: 12px; }
   .login .intro .brand { padding: 8px 12px; max-width: 100%; }
   .login .intro .brand > img { width: 46px; height: 46px; }
   .gallery { width: min(100%, 390px); }
@@ -916,9 +916,69 @@ footer button {
     padding: 7px 8px;
   }
   .pwa-controls {
-    right: 10px;
-    bottom: calc(78px + env(safe-area-inset-bottom));
+    position: static;
+    flex-wrap: wrap;
+    justify-content: center;
   }
+  .login:has(+ .login-install .pwa-action) { min-height: auto; }
+  .login-install .pwa-controls:not(:empty) {
+    background: white;
+    padding: 0 14px calc(24px + env(safe-area-inset-bottom));
+  }
+  .pwa-controls .pwa-action { min-height: 44px; font-size: 14px; }
+  .form-control, .form-select, .login .form-control { min-width: 0; font-size: 16px; }
+  header { padding: calc(10px + env(safe-area-inset-top)) 10px 10px; }
+  .admin-menu .dropdown-toggle { padding: 9px 6px; gap: 5px; }
+  .admin-menu .dropdown-toggle span { max-width: 24vw; }
+  .fold aside {
+    top: calc(64px + env(safe-area-inset-top));
+    bottom: calc(66px + env(safe-area-inset-bottom));
+    background: white;
+  }
+  .shell .buttons, .shell .bar > * { min-width: 0; max-width: 100%; }
+  .buttons input, .buttons select { max-width: 100%; min-height: 44px; }
+  .listing .table-responsive { padding: 0 10px 10px; }
+  .records, .records tbody, .records thead, .records tr { display: block; }
+  .records { white-space: normal; }
+  .records thead th:not(:has(input)) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .records thead th:has(input) { display: flex; align-items: center; gap: 10px; }
+  .records thead th:has(input)::after { content: "Select page"; }
+  .records tbody tr {
+    margin-top: 12px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .records tbody td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    overflow-wrap: anywhere;
+    text-align: right;
+  }
+  .records td[data-label]::before {
+    content: attr(data-label);
+    color: var(--muted);
+    text-align: left;
+    flex: 0 0 42%;
+  }
+  .records .identity { text-align: left; min-width: 0; }
+  .records .actions { flex-wrap: wrap; justify-content: flex-start; background: #f7faf9; }
+  .records .actions button { min-height: 42px; margin: 0; }
+  .records input[type=checkbox] { width: 20px; height: 20px; }
+  .work, .login, .modal-content {
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  }
+  .mobile-nav { padding-inline: max(5px, env(safe-area-inset-left)) max(5px, env(safe-area-inset-right)); }
   .content {
     padding: 22px 14px calc(90px + env(safe-area-inset-bottom));
   }
@@ -930,7 +990,7 @@ footer button {
     left: 0;
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    padding: 7px 8px calc(7px + env(safe-area-inset-bottom));
+    padding-block: 7px calc(7px + env(safe-area-inset-bottom));
     border-top: 1px solid var(--line);
     background: #fff;
     box-shadow: 0 -4px 16px #153f330b;
@@ -943,7 +1003,7 @@ footer button {
     gap: 3px;
     padding: 4px 2px;
     color: var(--muted);
-    font-size: 10px;
+    font-size: clamp(9px, 2.65vw, 11px);
     line-height: 1.2;
     text-align: center;
   }

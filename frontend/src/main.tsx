@@ -230,6 +230,7 @@ function AccountMenu({ admin }: { admin: boolean }) {
   );
 }
 function App() {
+  const [installTarget, setInstallTarget] = useState<HTMLDivElement | null>(null);
   const [session, enter] = useState<Session | null>(null),
     [collapsed, toggle] = useState(false),
     [notice, notify] = useState("");
@@ -325,7 +326,7 @@ function App() {
                 title={p}
                 to={p === "Homepage" ? "/" : "/" + slug(p)}
                 onClick={() => {
-                  if (innerWidth < 800) toggle(false);
+                  if (window.matchMedia("(max-width: 799px), (max-width: 1100px) and (any-pointer: coarse)").matches) toggle(false);
                 }}
               >
                 <i className={"bi bi-" + icons[p]} />
@@ -333,6 +334,7 @@ function App() {
                 {p === supportPage && openCount > 0 && <b className="ticket-count" aria-label={openCount + " open tickets"}>{openCount}</b>}
               </NavLink>
             ))}
+            <div ref={setInstallTarget} />
             <button onClick={logout} title="Sign out">
               <i className="bi bi-box-arrow-left" />
               <span>Logout</span>
@@ -353,16 +355,19 @@ function App() {
               {pages.slice(0, 5).map((p) => (
                 <NavLink key={p} to={p === "Homepage" ? "/" : "/" + slug(p)}>
                   <i className={"bi bi-" + icons[p]} />
-                  <span>{p}</span>
+                  <span>{p === "Homepage" ? "Home" : p === "Notifications" ? "Alerts" : p}</span>
                 </NavLink>
               ))}
             </nav>
           </div>
         </div>
       ) : (
-        <Login enter={enter} manual={() => recovery.current?.abort()} />
+        <>
+          <Login enter={enter} manual={() => recovery.current?.abort()} />
+          <div ref={setInstallTarget} className="login-install" />
+        </>
       )}
-      <PwaControls />
+      <PwaControls target={installTarget} />
       <PwaUpdateNotice notify={notify} />
       <Toast
         className="position-fixed bottom-0 end-0 m-3"

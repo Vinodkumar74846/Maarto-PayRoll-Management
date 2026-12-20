@@ -425,6 +425,10 @@ export default function Workspace({
     : attendance
       ? ["person", "period", "scheduled", "fullDays", "halves", "present", "paid", "unpaid", "sundays", "loss"]
       : ["person", "period", "gross", "deducted", "net", "state"];
+  const columnTitle = (k: string) => k === "serial" ? "SI No." :
+    k === "person" && staff ? "Employee ID & Name" :
+    k === "dateOfBirth" ? "Date of Birth" :
+    k === "gross" && !staff ? "Gross earnings" : label(k);
   const showMonth = attendance || page === "Payroll" || slips;
   const canFilter = staff || page === "Payroll" || (slips && admin);
   function cell(r: Row, k: string) {
@@ -744,7 +748,7 @@ export default function Workspace({
               </div>
             ) : (
               <div className="table-responsive">
-                <table className="table">
+                <table className="table records">
                   <thead>
                     <tr>
                       {attendance && admin && (
@@ -759,10 +763,7 @@ export default function Workspace({
                       )}
                       {columns.map((k) => (
                         <th key={k}>
-                          {k === "serial" ? "SI No." :
-                            k === "person" && staff ? "Employee ID & Name" :
-                              k === "dateOfBirth" ? "Date of Birth" :
-                                k === "gross" && !staff ? "Gross earnings" : label(k)}
+                          {columnTitle(k)}
                         </th>
                       ))}
                       {(admin || !attendance) && <th>Actions</th>}
@@ -772,7 +773,7 @@ export default function Workspace({
                     {rows.map((r, i) => (
                       <tr key={r.id || i}>
                         {attendance && admin && (
-                          <td>
+                          <td data-label="Select">
                             <input
                               type="checkbox"
                               aria-label={"Select " + r.code}
@@ -784,7 +785,7 @@ export default function Workspace({
                           </td>
                         )}
                         {columns.map((k) => (
-                          <td key={k}>{k === "serial" ? index * size + i + 1 : cell(r, k)}</td>
+                          <td key={k} data-label={columnTitle(k)}>{k === "serial" ? index * size + i + 1 : cell(r, k)}</td>
                         ))}
                         {(admin || !attendance) && <td className="actions">{actions(r)}</td>}
                       </tr>

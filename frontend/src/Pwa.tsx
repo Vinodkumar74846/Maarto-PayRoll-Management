@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Dropdown, Toast } from "react-bootstrap";
+import { createPortal } from "react-dom";
+import { Dropdown, Modal, Toast } from "react-bootstrap";
 import { useRegisterSW } from "virtual:pwa-register/react";
 import { api } from "./client";
 
@@ -42,7 +43,14 @@ function decodeApplicationKey(key: string) {
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
 
-export function PwaControls() {
+export function PwaControls({ target }: { target: HTMLElement | null }) {
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const [guide, showGuide] = useState(false);
+  const [installed, setInstalled] = useState(() =>
+    matchMedia("(display-mode: standalone)").matches ||
+    !!(navigator as Navigator & { standalone?: boolean }).standalone);
+
   const [installPrompt, setInstallPrompt] = useState<InstallPrompt | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
 
@@ -52,10 +60,13 @@ export function PwaControls() {
       setInstallPrompt(event as InstallPrompt);
     };
     const updateConnection = () => setOnline(navigator.onLine);
+    const installed = () => setInstalled(true);
+    window.addEventListener("appinstalled", installed);
     window.addEventListener("beforeinstallprompt", install);
     window.addEventListener("online", updateConnection);
     window.addEventListener("offline", updateConnection);
     return () => {
+      window.removeEventListener("appinstalled", installed);
       window.removeEventListener("beforeinstallprompt", install);
       window.removeEventListener("online", updateConnection);
       window.removeEventListener("offline", updateConnection);
@@ -72,19 +83,37 @@ export function PwaControls() {
     }
   }
 
-  return (
+  if (!target) return null;
+  return createPortal(
     <div className="pwa-controls">
       {!online && (
         <span className="connectivity" role="status">
           Offline · only the app shell is available
         </span>
       )}
-      {installPrompt && (
-        <button className="btn btn-light pwa-action" onClick={() => void installApp()}>
+      {!installed && ios && (
+        <button type="button" className="btn btn-light pwa-action" onClick={() => showGuide(true)}>
+          <i className="bi bi-box-arrow-up" /> Install on iPhone or iPad
+        </button>
+      )}
+      {!installed && !ios && installPrompt && (
+        <button type="button" className="btn btn-light pwa-action" onClick={() => void installApp()}>
           <i className="bi bi-download" /> Install
         </button>
       )}
-    </div>
+      <Modal show={guide} centered onHide={() => showGuide(false)}>
+        <Modal.Header closeButton><Modal.Title>Install Maarto Payroll</Modal.Title></Modal.Header>
+        <Modal.Body>
+          <ol>
+            <li>Open this page in Safari.</li>
+            <li>Tap Share <i className="bi bi-box-arrow-up" /> in the toolbar or the More menu.</li>
+            <li>Choose <strong>Add to Home Screen</strong>.</li>
+            <li>Turn on <strong>Open as Web App</strong> if shown, then tap <strong>Add</strong>.</li>
+          </ol>
+          Open Maarto Payroll from your Home Screen to use it in its own window.
+        </Modal.Body>
+      </Modal>
+    </div>, target
   );
 }
 
