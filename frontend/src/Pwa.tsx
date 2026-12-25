@@ -444,8 +444,16 @@ export function NotificationSettings({
   useEffect(() => {
     let active = true;
     api.get("/notifications")
-      .then(({ data }) => {
-        if (active) setPushStatus(data);
+        .then(async ({ data }) => {
+          let subscribed = false;
+          if (data.supported && data.subscribed && navigator.serviceWorker && window.PushManager) {
+            const worker = await navigator.serviceWorker.getRegistration("/");
+            const current = await worker?.pushManager.getSubscription();
+            if (current) {
+              subscribed = (await api.post<boolean>("/notifications/registered", {endpoint: current.endpoint})).data;
+            }
+          }
+          if (active) setPushStatus({...data, subscribed});
       })
       .catch((error: Error) => {
         if (active) notify(error.message);
@@ -478,8 +486,16 @@ export function NotificationSettings({
         Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
       if (permission !== "granted") throw new Error("Allow notifications in your browser settings first.");
       const registration = await navigator.serviceWorker.ready;
-      const subscription =
-        (await registration.pushManager.getSubscription()) ||
+        let current = await registration.pushManager.getSubscription();
+        const key = decodeApplicationKey(pushStatus.publicKey);
+        const previous = current?.options.applicationServerKey;
+        if (current && previous && (previous.byteLength !== key.byteLength ||
+            new Uint8Array(previous).some((value, i) => value !== new Uint8Array(key)[i]))) {
+          await current.unsubscribe();
+          current = null;
+        }
+        const subscription =
+          current ||
         (await registration.pushManager.subscribe({
           userVisibleOnly: true,
           applicationServerKey: decodeApplicationKey(pushStatus.publicKey),
@@ -504,11 +520,11 @@ export function NotificationSettings({
     <div className="notification-page">
       {admin ? <AdminAnnouncementComposer notify={notify} /> : <EmployeeInbox notify={notify} />}
       <section className="panel notification-settings">
-        <h3>Browser notifications</h3>
+          <h3>Phone and browser notifications</h3>
         <p>
           {admin
             ? "Employees who enable browser notifications receive admin announcements and published-payslip alerts."
-            : "Get browser alerts for admin announcements and newly published payslips."}
+              : "Allow notifications on this device for announcements, scheduled alerts, birthdays and payslips. Messages also appear in your inbox. On iPhone, first open Maarto from your Home Screen."}
         </p>
         {!pushStatus ? (
           <p role="status">Notification status is unavailable.</p>

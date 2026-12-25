@@ -43,5 +43,6 @@ spring.datasource.url: ${DB_URL:jdbc:postgresql://localhost:5432/maarto}
 app.origin: ${APP_ORIGIN:http://localhost:5173}
 ---
 spring.config.activate.on-profile: prod
+app.push.auto-keys: true
 springdoc.api-docs.enabled: false
 springdoc.swagger-ui.enabled: false

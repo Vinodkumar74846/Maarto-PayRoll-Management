@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
     "app.demo-data.payroll=false",
     "APP_TIMEZONE=Asia/Kolkata",
     "FIREBASE_CREDENTIALS_FILE=",
+    "app.push.auto-keys=true",
   }
 )
 @ActiveProfiles("dev")
@@ -35,6 +36,22 @@ class PushTest {
 
   @Autowired
   PushWorker worker;
+
+  @Autowired PushNotifications browser;
+  @Autowired BrowserKeys keys;
+
+  @Test void browserFallbackAndInbox() throws Exception {
+    assertTrue(browser.available());
+    assertArrayEquals(keys.load(), keys.load());
+    long owner = employee();
+    db.update("insert into push_subscriptions(account_id,endpoint,p256dh,auth) select account_id,?,?,? from employees where id=?",
+      "https://web.push.apple.com/test","stub","stub",owner);
+    long id = api.save(new PushApi.Draft(null,"Both channels","Test",Set.of(owner),null,null,0,1));
+    worker.dispatch(id,System.currentTimeMillis());
+    worker.dispatch(id,System.currentTimeMillis());
+    assertEquals(1,db.queryForObject("select count(*) from push_delivery where browser_device is not null and employee_id=? and state='Queued'",Integer.class,owner));
+    assertEquals(1,db.queryForObject("select count(*) from admin_announcement_recipients r join admin_announcements a on r.announcement_id=a.id where employee_id=? and title='Both channels'",Integer.class,owner));
+  }
 
   @Test
   void messagingSdkInitializesOffline() {
@@ -99,6 +116,7 @@ class PushTest {
       new org.springframework.mock.env.MockEnvironment()
     ) {
       int attempts;
+      @Override java.util.Map<String,String> config() { return java.util.Map.of("projectId","test"); }
 
       @Override
       String send(
@@ -112,7 +130,7 @@ class PushTest {
         return ++attempts == 1 ? "Queued" : "Invalid";
       }
     };
-    var fake = new PushWorker(db, null, fcm, "Asia/Kolkata");
+    var fake = new PushWorker(db, null, fcm, browser, "Asia/Kolkata");
     long owner = employee();
     db.update(
       "insert into fcm_device(employee_id,installation,token,refreshed) values(?,?,?,?)",

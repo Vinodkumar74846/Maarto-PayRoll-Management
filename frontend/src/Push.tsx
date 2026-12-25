@@ -165,8 +165,7 @@ export function Celebration({
             </button>
           ) : (
             <p>
-              Push delivery is awaiting Firebase setup. Check your inbox for
-              messages.
+              Turn on phone notifications below to receive alerts alongside your inbox messages.
             </p>
           )}
           <div role="status">{notice}</div>
@@ -350,10 +349,10 @@ export function PushManagerPage() {
       <h1>Push Notification Management</h1>
       {!board.ready && (
         <p className="alert alert-warning">
-          Firebase is off. Messages will reach the inbox only. Device sends will
-          show as failed.
+          Phone delivery is unavailable. Messages will still reach employee inboxes.
         </p>
       )}
+      {board.ready && <p className="alert alert-success">Messages go to the employee inbox and to devices with notifications enabled.</p>}
       <form
         ref={form}
         className="panel"
@@ -570,7 +569,7 @@ export function PushManagerPage() {
       <p role="status">{notice}</p>
       <h2>Notification history</h2>
       <small>
-        Device counts reflect Firebase acceptance. Employees without a
+        Device counts reflect push provider acceptance. Employees without a
         registered device count as failed.
       </small>
       {jobs.map((j) => (

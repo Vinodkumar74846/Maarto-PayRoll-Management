@@ -73,6 +73,8 @@ class PushNotifications {
     Accounts accounts,
     PushSubscriptions subscriptions,
     ObjectMapper json,
+    BrowserKeys keys,
+    @Value("${app.push.auto-keys:false}") boolean autoKeys,
     @Value("${app.push.vapid-public-key:}") String publicKey,
     @Value("${app.push.vapid-private-key:}") String privateKey,
     @Value("${app.push.subject:mailto:admin@maarto.com}") String subject
@@ -80,6 +82,16 @@ class PushNotifications {
     this.accounts = accounts;
     this.subscriptions = subscriptions;
     this.json = json;
+    if (autoKeys && publicKey.isBlank() && privateKey.isBlank()) {
+      ensureCryptoProvider();
+      try {
+        var pair = keys.load();
+        publicKey = pair[0];
+        privateKey = pair[1];
+      } catch (IllegalStateException ex) {
+        org.slf4j.LoggerFactory.getLogger(PushNotifications.class).error("Cannot unlock Web Push keys. Check JWT_SECRET or supply VAPID keys.");
+      }
+    }
     this.publicKey = publicKey.strip();
     String privateValue = privateKey.strip();
     if (this.publicKey.isEmpty() != privateValue.isEmpty()) {
@@ -90,6 +102,34 @@ class PushNotifications {
     } else {
       ensureCryptoProvider();
       push = new PushService(this.publicKey, privateValue, subject);
+    }
+  }
+
+  boolean available() { return push != null; }
+
+  boolean registered(String endpoint) {
+    return subscriptions.findByAccountIdAndEndpoint(current(), endpoint).isPresent();
+  }
+
+  String scheduled(long deviceId, long accountId, String title, String body, boolean birthday, int ttl) {
+    var device = subscriptions.findById(deviceId).orElse(null);
+    if (push == null || ttl <= 0 || device == null ||
+        subscriptions.findByAccountIdAndEndpoint(accountId, device.endpoint).isEmpty()) return "Failed";
+    try {
+      var data = json.writeValueAsBytes(new BrowserPush(title, shorten(body), birthday ? "/" : "/notifications"));
+      var request = new Notification(device.endpoint, Utils.loadPublicKey(device.p256dh),
+        Base64.getUrlDecoder().decode(device.auth), data, ttl);
+      int status = push.send(request).getStatusLine().getStatusCode();
+      if (status == 404 || status == 410) subscriptions.delete(device);
+      if (status == 429 || status >= 500) return "Queued";
+      return status >= 200 && status < 300 ? "Sent" : "Failed";
+    } catch (InterruptedException ex) {
+      Thread.currentThread().interrupt();
+      return "Queued";
+    } catch (IOException | ExecutionException ex) {
+      return "Queued";
+    } catch (GeneralSecurityException | JoseException | IllegalArgumentException ex) {
+      return "Failed";
     }
   }
 
@@ -235,6 +275,11 @@ class EmployeeNotificationsApi {
   @PostMapping("/subscription")
   void subscribe(@jakarta.validation.Valid @RequestBody PushRegistration input) {
     notifications.subscribe(input);
+  }
+
+  @PostMapping("/registered")
+  boolean registered(@jakarta.validation.Valid @RequestBody PushEndpoint input) {
+    return notifications.registered(input.endpoint());
   }
 
   @DeleteMapping("/subscription")

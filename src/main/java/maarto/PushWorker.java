@@ -14,6 +14,7 @@ class PushWorker {
   private final JdbcTemplate db;
   private final TransactionTemplate tx;
   private final FirebaseDelivery sender;
+  private final PushNotifications browser;
   private final ZoneId zone;
   private LocalDate scanned;
   private long nextScan;
@@ -22,6 +23,7 @@ class PushWorker {
     JdbcTemplate db,
     TransactionTemplate tx,
     FirebaseDelivery sender,
+    PushNotifications browser,
     @org.springframework.beans.factory.annotation.Value(
       "${APP_TIMEZONE:Asia/Kolkata}"
     ) String zone
@@ -29,6 +31,7 @@ class PushWorker {
     this.db = db;
     this.tx = tx;
     this.sender = sender;
+    this.browser = browser;
     this.zone = ZoneId.of(zone);
   }
 
@@ -170,7 +173,7 @@ class PushWorker {
         inbox,
         employee
       );
-      int devices = db.update(
+      int devices = sender.config().isEmpty() ? 0 : db.update(
         """
         insert into push_delivery(occurrence,employee_id,device,state,retry_at)
         select ?,employee_id,id,'Queued',? from fcm_device where employee_id=?
@@ -178,6 +181,13 @@ class PushWorker {
         run,
         now,
         employee
+      );
+      if (devices == 0 && browser.available()) devices = db.update(
+        """
+        insert into push_delivery(occurrence,employee_id,browser_device,state,retry_at)
+        select ?,e.id,s.id,'Queued',? from employees e
+        join push_subscriptions s on s.account_id=e.account_id where e.id=?
+        """, run, now, employee
       );
       if (devices == 0) db.update(
         "insert into push_delivery(occurrence,employee_id,state) values(?,?,'Failed')",
@@ -209,10 +219,11 @@ class PushWorker {
     ) return;
     var rows = db.queryForList(
       """
-      select f.token,r.id,r.title,r.body,d.attempts,j.birthday,j.until_ms
+      select f.token,r.id,r.title,r.body,d.attempts,j.birthday,j.until_ms,d.browser_device,e.account_id
       from push_delivery d join push_run r on r.id=d.occurrence join push_job j on j.id=r.job
-      join fcm_device f on f.id=d.device and f.employee_id=d.employee_id
-      join employees e on e.id=f.employee_id join users u on u.id=e.account_id
+      left join fcm_device f on f.id=d.device and f.employee_id=d.employee_id
+      join employees e on e.id=d.employee_id join users u on u.id=e.account_id
+      and (d.browser_device is not null or f.token is not null)
       where d.id=? and u.enabled=true and e.deleted_at is null and j.state<>'Cancelled'
       """,
       id
@@ -225,7 +236,11 @@ class PushWorker {
     int attempt = (Integer) row.get("attempts");
     boolean birthday = (Boolean) row.get("birthday");
     String token = (String) row.get("token");
-    String outcome = sender.send(
+    Long subscription = (Long) row.get("browser_device");
+    String outcome = subscription != null ? browser.scheduled(
+      subscription, (Long) row.get("account_id"), (String) row.get("title"), (String) row.get("body"),
+      birthday, birthday ? (int)(((Long) row.get("until_ms") - now) / 1000) : 86400
+    ) : sender.send(
       token,
       (Long) row.get("id"),
       (String) row.get("title"),

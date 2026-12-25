@@ -18,17 +18,20 @@ class PushApi {
 
   final JdbcTemplate db;
   final FirebaseDelivery firebase;
+  final PushNotifications browser;
   final ZoneId zone;
 
   PushApi(
     JdbcTemplate db,
     FirebaseDelivery firebase,
+    PushNotifications browser,
     @org.springframework.beans.factory.annotation.Value(
       "${APP_TIMEZONE:Asia/Kolkata}"
     ) String zone
   ) {
     this.db = db;
     this.firebase = firebase;
+    this.browser = browser;
     this.zone = ZoneId.of(zone);
   }
 
@@ -151,7 +154,7 @@ class PushApi {
       "zone",
       zone.getId(),
       "ready",
-      !firebase.config().isEmpty(),
+      !firebase.config().isEmpty() || browser.available(),
       "jobs",
       jobs,
       "people",

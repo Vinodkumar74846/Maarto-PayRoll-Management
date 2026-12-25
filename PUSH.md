@@ -4,7 +4,9 @@
 
 The existing Spring Boot service starts the scheduler automatically. On startup Flyway runs [V9](src/main/resources/db/migration/V9__push_schedule.sql). Do not run the SQL a second time. Back up production before release. The new tables are additive. Keep them if rolling the app back so history survives. No existing payroll or birth dates are updated.
 
-The app works without Firebase. Scheduled messages and birthday greetings still go to employee inboxes. History counts employees without registered devices as failed for push. It does not replay old messages when Firebase is configured.
+In production, scheduled messages and birthdays use standard Web Push when the employee has no active Firebase registration or Firebase is off. Employees open Notifications and turn notifications on for each device. All messages also reach the inbox. History counts employees without registered devices as failed for push. Past messages are not replayed.
+
+Flyway V10 adds per-browser delivery tracking. If no explicit VAPID keys are configured, production generates a pair once and stores the private key encrypted using JWT_SECRET. Preserve this secret across deployments. Before rotating it, provision a replacement VAPID pair and have employees register again. Firebase setup below is optional.
 
 1. In Firebase Console register a Web app. In Project settings, Cloud Messaging, enable the HTTP v1 API and generate a Web Push certificate key pair. Check that the FCM Registration API is enabled. Use a service account dedicated to sending messages for this project. Keep the JSON key out of Git, browser builds and chat.
 2. In Render, maarto-backend, Environment, add a secret file named `firebase.json` containing the service account JSON. Restrict access to this file and the database. Rotate the key if exposed.
