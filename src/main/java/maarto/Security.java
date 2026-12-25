@@ -102,7 +102,7 @@ class Security {
         r
           .requestMatchers(WebPages.PATHS).permitAll()
           .requestMatchers(
-            "/index.html", "/assets/**", "/icons/**", "/manifest.webmanifest", "/sw.js",
+            "/index.html", "/assets/**", "/icons/**", "/manifest.webmanifest", "/sw.js", "/firebase-messaging-sw.js",
             "/api/v1/auth/**",
             "/actuator/health",
             "/api/health",

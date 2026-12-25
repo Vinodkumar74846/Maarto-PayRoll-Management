@@ -8,6 +8,7 @@ import { api, signIn, restore, shouldRestore, logout, idleRemaining, recordActiv
 import { isAxiosError } from "axios";
 import { PwaControls, PwaUpdateNotice } from "./Pwa";
 import Workspace from "./Workspace";
+import { PushManagerPage, Celebration } from "./Push";
 import Support from "./Support";
 import "./support.css";
 import "bootstrap/dist/css/bootstrap.min.css";
@@ -176,6 +177,7 @@ const icons: Record<string, string> = {
   Attendance: "calendar2-check",
   Payslips: "file-earmark-text",
   Notifications: "bell",
+  "Push Notification Management": "broadcast",
   Settings: "sliders",
   Support: "question-circle",
   "Change Password": "key",
@@ -307,7 +309,7 @@ function App() {
   }, [session, admin, viewingSupport]);
   const pages = session
     ? admin
-      ? ["Homepage", "Employees", "Attendance", "Payslips", "Notifications", "Settings", supportPage, "Change Password"]
+      ? ["Homepage", "Employees", "Attendance", "Payslips", "Notifications", "Push Notification Management", "Settings", supportPage, "Change Password"]
       : ["Homepage", "Attendance", "Payslips", "Notifications", "Settings", supportPage]
     : [];
   const employeeId = admin && /^employees\/\d+$/.test(path) ? path.split("/")[1] : undefined;
@@ -348,7 +350,8 @@ function App() {
               <strong><img className="mobile-logo" src="/icons/maarto-mark.png" alt="" width="34" height="34" />Maarto Private Limited</strong>
               <AccountMenu admin={admin} />
             </header>
-            {page === supportPage
+            {!admin && <Celebration settings={page === "Notifications"} home={page === "Homepage"} />}
+            {admin && page === "Push Notification Management" ? <PushManagerPage /> : page === supportPage
               ? <Support onCount={setOpenCount} admin={admin} notify={notify} />
               : <Workspace key={page} page={page} admin={admin} notify={notify} employeeId={employeeId} />}
             <nav className="mobile-nav" aria-label="Primary navigation">

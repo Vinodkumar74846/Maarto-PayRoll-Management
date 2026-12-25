@@ -9,7 +9,7 @@ class WebPages implements WebMvcConfigurer {
   // Only browser routes may fall back to the React shell. Never forward API requests.
   static final String[] PATHS = {
     "/", "/overview", "/employees", "/employees/{id:[0-9]+}", "/attendance", "/leave", "/payroll",
-    "/notifications", "/support", "/change-password",
+    "/notifications", "/push-notification-management", "/support", "/change-password",
     "/payslips", "/reports", "/settings", "/salary", "/profile", "/help", "/support-tickets"
   };
 

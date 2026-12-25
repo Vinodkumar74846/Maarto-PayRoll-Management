@@ -11,6 +11,7 @@
     "axios": "latest",
     "bootstrap": "~5.3.8",
     "bootstrap-icons": "latest",
+    "firebase": "^12.19.0",
     "react": "latest",
     "react-bootstrap": "latest",
     "react-dom": "latest",

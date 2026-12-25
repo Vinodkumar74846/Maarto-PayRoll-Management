@@ -1,0 +1,164 @@
+.push-page,
+.push-opt,
+.birthday {
+  margin: clamp(0.7rem, 3vw, 2rem);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.push-page .panel,
+.push-opt {
+  padding: clamp(1rem, 3vw, 2rem);
+  margin-block: 1rem;
+}
+.push-page form,
+.push-page
+  label:has(select, input:not([type="checkbox"], [type="radio"]), textarea) {
+  display: grid;
+  gap: 0.65rem;
+  min-width: 0;
+}
+.push-page input:not([type="checkbox"], [type="radio"]),
+.push-page textarea,
+.push-page select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.75rem;
+  border: 1px solid #cbd9d4;
+  border-radius: 0.65rem;
+  background: white;
+  font: inherit;
+}
+.push-page textarea {
+  min-height: 7rem;
+}
+.push-page input:is([type="checkbox"], [type="radio"]) {
+  width: 1.15rem;
+  height: 1.15rem;
+  vertical-align: middle;
+  accent-color: #087957;
+  margin-right: 0.45rem;
+}
+.push-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.85rem;
+  align-items: center;
+  margin-block: 0.75rem;
+}
+.push-list {
+  max-height: 14rem;
+  overflow: auto;
+  border: 1px solid #dfebe6;
+  border-radius: 0.7rem;
+}
+.push-list label {
+  display: block;
+  padding: 0.65rem;
+}
+.push-page button:not(.btn) {
+  color: #07644c;
+  border: 1px solid #cee4dd;
+  border-radius: 0.6rem;
+  background: #f4fcf8;
+  padding: 0.6rem 0.9rem;
+}
+.push-page button:disabled {
+  opacity: 0.5;
+}
+.birthday {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: radial-gradient(ellipse at top, #fffbdc, #ffdfbf 60%, #ffc8af);
+  border-radius: 1.4rem;
+  padding: clamp(1rem, 4vw, 3rem);
+  text-align: center;
+}
+.wish {
+  position: relative;
+  margin: auto;
+  max-width: 36rem;
+  background: #fffffff0;
+  border: 2px solid white;
+  box-shadow: 0 10px 45px #d5713a33;
+  padding: 1.4rem;
+  border-radius: 1.2rem;
+}
+.wish span {
+  display: block;
+  font-size: clamp(2rem, 5vw, 4rem);
+  animation: glow 2s ease-in-out infinite alternate;
+}
+.wish h2 {
+  color: #b3410d;
+  font-size: clamp(1.35rem, 3vw, 2.4rem);
+}
+.wish strong {
+  color: #006649;
+}
+.wish p {
+  margin: 0.5rem auto;
+}
+.party {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.party i {
+  position: absolute;
+  top: -10px;
+  width: 7px;
+  height: 12px;
+  animation: fall 7s linear infinite;
+}
+.party b {
+  position: absolute;
+  top: 20%;
+  left: 3%;
+  font-size: clamp(2rem, 6vw, 6rem);
+  animation: float 3s infinite alternate ease-in-out;
+}
+.party b:nth-of-type(even) {
+  left: auto;
+  right: 3%;
+  filter: hue-rotate(145deg);
+}
+.party b:nth-of-type(n + 3) {
+  top: 55%;
+  animation-delay: -2s;
+  filter: hue-rotate(55deg);
+}
+.compact.birthday,
+.compact .wish {
+  padding: 0.4rem;
+}
+.compact .wish > * {
+  display: inline;
+  font-size: 1rem;
+  margin: 0.2rem;
+}
+@keyframes fall {
+  to {
+    transform: translate(10px, 550px) rotate(560deg);
+  }
+}
+@keyframes glow {
+  to {
+    filter: drop-shadow(0 0 10px #ffcf42);
+    transform: scale(1.05);
+  }
+}
+@keyframes float {
+  to {
+    transform: translateY(-20px) rotate(12deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .birthday * {
+    animation: none !important;
+  }
+  .party i {
+    display: none;
+  }
+}

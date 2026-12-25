@@ -147,6 +147,11 @@ api.interceptors.response.use(
 );
 export async function logout() {
   try {
+    const installation = localStorage.getItem("maarto-fcm");
+    if (installation && session?.role === "EMPLOYEE") {
+      localStorage.removeItem("maarto-fcm");
+      await api.delete("/employee/device/" + encodeURIComponent(installation), {timeout: 4000}).catch(() => {});
+    }
     await exclusive(async () => {
       if (current !== remembered()) return;
       remember(null);

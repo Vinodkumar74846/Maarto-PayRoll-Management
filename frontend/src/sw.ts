@@ -31,7 +31,7 @@ registerRoute(
     return cached;
   }, {
     allowlist: [
-      /^\/(?:index\.html|(?:employees(?:\/\d+)?|attendance|payslips|notifications|settings|support|change-password|overview|leave|payroll|reports|salary|profile|help|support-tickets))?\/?(?:\?.*)?$/,
+      /^\/(?:index\.html|(?:employees(?:\/\d+)?|attendance|payslips|push-notification-management|notifications|settings|support|change-password|overview|leave|payroll|reports|salary|profile|help|support-tickets))?\/?(?:\?.*)?$/,
     ],
   }),
 );
