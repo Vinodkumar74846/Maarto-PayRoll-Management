@@ -43,7 +43,103 @@ function decodeApplicationKey(key: string) {
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
 
-export function PwaControls({ target }: { target: HTMLElement | null }) {
+async function enableAlerts(pushStatus: PushStatus) {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || typeof Notification === "undefined") {
+    throw new Error("Push notifications are not supported by this browser.");
+  }
+  const permission =
+    Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+  if (permission !== "granted") throw new Error("Allow notifications in your browser settings first.");
+  const registration = await navigator.serviceWorker.ready;
+  let current = await registration.pushManager.getSubscription();
+  const key = decodeApplicationKey(pushStatus.publicKey);
+  const previous = current?.options.applicationServerKey;
+  if (current && previous && (previous.byteLength !== key.byteLength ||
+      new Uint8Array(previous).some((value, i) => value !== key[i]))) {
+    await current.unsubscribe();
+    current = null;
+  }
+  const subscription = current || await registration.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: key,
+  });
+  const { keys } = subscription.toJSON();
+  if (!keys?.p256dh || !keys.auth) throw new Error("The browser returned an incomplete notification subscription.");
+  await api.post("/notifications/subscription", {
+    endpoint: subscription.endpoint,
+    p256dh: keys.p256dh,
+    auth: keys.auth,
+  });
+}
+
+const promptKey = "maarto-notification-welcome-v1";
+
+function EmployeeAlertPrompt() {
+  const [status, setStatus] = useState<PushStatus>();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    let active = true;
+    async function check() {
+      if (!navigator.serviceWorker || !window.PushManager || !window.Notification ||
+          localStorage.getItem(promptKey)) return;
+      const { data } = await api.get<PushStatus>("/notifications");
+      if (!active || !data.supported || !data.publicKey) return;
+      if (data.subscribed && Notification.permission === "granted") {
+        const worker = await navigator.serviceWorker.getRegistration("/");
+        const subscription = await worker?.pushManager.getSubscription();
+        if (subscription && (await api.post<boolean>("/notifications/registered", {
+          endpoint: subscription.endpoint,
+        })).data) return;
+      }
+      if (active) setStatus(data);
+    }
+    void check().catch(() => {}); // Leave the next launch eligible after a connection failure.
+    return () => { active = false; };
+  }, []);
+
+  function dismiss() {
+    setStatus(undefined);
+    try { localStorage.setItem(promptKey, "done"); } catch {}
+  }
+  async function allow() {
+    if (!status || busy) return;
+    setBusy(true);
+    try {
+      await enableAlerts(status);
+      window.dispatchEvent(new Event("maarto-alerts-enabled"));
+      dismiss();
+    } catch (error) {
+      setMessage((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!status) return null;
+  const blocked = Notification.permission === "denied";
+  return (
+    <Modal show centered onHide={() => { if (!busy) dismiss(); }} aria-labelledby="employee-alert-title">
+      <Modal.Header>
+        <Modal.Title id="employee-alert-title">{blocked ? "Notifications are blocked" : "Allow Maarto notifications?"}</Modal.Title>
+      </Modal.Header>
+      <Modal.Body>
+        {blocked
+          ? "Allow notifications for Maarto in your browser or phone settings, then open Notifications in the app to connect this device."
+          : "Get announcements, birthday wishes and payslip alerts on this device, even when Maarto is closed."}
+        <p className="mt-2 mb-0 text-secondary">You can change this anytime in Notifications.</p>
+        {!blocked && message && <p role="alert" className="text-danger mt-2">{message}</p>}
+      </Modal.Body>
+      <Modal.Footer>
+        <button className="btn btn-light" disabled={busy} onClick={dismiss}>{blocked ? "Close" : "Not now"}</button>
+        {!blocked && <button className="btn btn-primary" disabled={busy} onClick={allow}>
+          {busy ? "Connecting…" : "Allow notifications"}
+        </button>}
+      </Modal.Footer>
+    </Modal>
+  );
+}
+
+export function PwaControls({ target, employee }: { target: HTMLElement | null; employee: boolean }) {
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const [guide, showGuide] = useState(false);
@@ -86,6 +182,7 @@ export function PwaControls({ target }: { target: HTMLElement | null }) {
   if (!target) return null;
   return createPortal(
     <div className="pwa-controls">
+      {employee && installed && <EmployeeAlertPrompt />}
       {!online && (
         <span className="connectivity" role="status">
           Offline · only the app shell is available
@@ -439,6 +536,11 @@ export function NotificationSettings({
   notify: (message: string) => void;
 }) {
   const [pushStatus, setPushStatus] = useState<PushStatus>();
+  useEffect(() => {
+    const enabled = () => setPushStatus(s => s && {...s, subscribed:true});
+    window.addEventListener("maarto-alerts-enabled", enabled);
+    return () => window.removeEventListener("maarto-alerts-enabled", enabled);
+  }, []);
   const [testStatus, setTestStatus] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -509,34 +611,7 @@ export function NotificationSettings({
         return;
       }
 
-      if (!("serviceWorker" in navigator) || !("PushManager" in window) || typeof Notification === "undefined") {
-        throw new Error("Push notifications are not supported by this browser.");
-      }
-      const permission =
-        Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
-      if (permission !== "granted") throw new Error("Allow notifications in your browser settings first.");
-      const registration = await navigator.serviceWorker.ready;
-        let current = await registration.pushManager.getSubscription();
-        const key = decodeApplicationKey(pushStatus.publicKey);
-        const previous = current?.options.applicationServerKey;
-        if (current && previous && (previous.byteLength !== key.byteLength ||
-            new Uint8Array(previous).some((value, i) => value !== new Uint8Array(key)[i]))) {
-          await current.unsubscribe();
-          current = null;
-        }
-        const subscription =
-          current ||
-        (await registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: decodeApplicationKey(pushStatus.publicKey),
-        }));
-      const { keys } = subscription.toJSON();
-      if (!keys?.p256dh || !keys.auth) throw new Error("The browser returned an incomplete notification subscription.");
-      await api.post("/notifications/subscription", {
-        endpoint: subscription.endpoint,
-        p256dh: keys.p256dh,
-        auth: keys.auth,
-      });
+      await enableAlerts(pushStatus);
       setPushStatus({ ...pushStatus, subscribed: true });
         notify("Payroll notifications are on for this device.");
         setTestStatus("Registered. Select Test this phone to check delivery.");

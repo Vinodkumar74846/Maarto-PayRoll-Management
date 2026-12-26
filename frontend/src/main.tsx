@@ -375,7 +375,7 @@ function App() {
           <div ref={setInstallTarget} className="login-install" />
         </>
       )}
-      <PwaControls target={installTarget} />
+      <PwaControls target={installTarget} employee={session?.role === "EMPLOYEE"} />
       <PwaUpdateNotice notify={notify} />
       <Toast
         className="position-fixed bottom-0 end-0 m-3"
