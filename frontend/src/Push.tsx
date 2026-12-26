@@ -175,7 +175,7 @@ export function Celebration({
   );
 }
 
-type Person = { id: number; person: string; code: string; label: string };
+type Person = { id: number; person: string; code: string; label: string; registrations: number };
 type Job = {
   id: number;
   title: string;
@@ -200,6 +200,7 @@ type Log = Person & {
   sent: number;
   state: string;
   attempts: number;
+  failure_reason?: string;
   interval_min: number;
 };
 type Board = { jobs: Job[]; people: Person[]; zone: string; ready: boolean };
@@ -285,6 +286,7 @@ export function PushManagerPage() {
       : mode === "Departments"
         ? people.filter((p) => departments.includes(p.label)).map((p) => p.id)
         : draft.targets;
+  const missing = people.filter(p=>targets.includes(p.id) && !p.registrations);
   function reset(j?: Job) {
     edit(
       j
@@ -353,6 +355,11 @@ export function PushManagerPage() {
         </p>
       )}
       {board.ready && <p className="alert alert-success">Messages go to the employee inbox and to devices with notifications enabled.</p>}
+      {board.ready && missing.length > 0 && <details className="alert alert-warning">
+        <summary>Inbox only · {missing.length} selected without a registered device</summary>
+        <p>{missing.map(p=>p.code+" · "+p.person).join(", ")}</p>
+        Ask each employee to open Notifications on their phone and select Turn notifications on.
+      </details>}
       <form
         ref={form}
         className="panel"
@@ -444,7 +451,7 @@ export function PushManagerPage() {
                         })
                       }
                     />
-                    {p.code} · {p.person}
+                    {p.code} · {p.person} · {p.registrations ? "Device registered" : "Inbox only"}
                   </label>
                 ))}
           </div>
@@ -644,6 +651,9 @@ export function PushManagerPage() {
                   {r.code} · {r.person} · {r.title} — {r.body} ·{" "}
                   {frequency(r.interval_min)} · Scheduled {time(r.scheduled)} ·{" "}
                   {r.state} · Sent {time(r.sent)} · Attempts {r.attempts}
+                  {r.state !== "Sent" && <strong className="d-block">
+                    {r.failure_reason || (r.state === "Failed" ? (r.attempts === 0 ? "No registered device at send time." : "Earlier delivery failed. Test the phone for current status.") : "Waiting for delivery.")}
+                  </strong>}
                 </p>
               ))}
               <button

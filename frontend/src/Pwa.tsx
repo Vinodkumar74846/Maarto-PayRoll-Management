@@ -439,6 +439,7 @@ export function NotificationSettings({
   notify: (message: string) => void;
 }) {
   const [pushStatus, setPushStatus] = useState<PushStatus>();
+  const [testStatus, setTestStatus] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -463,8 +464,37 @@ export function NotificationSettings({
     };
   }, [notify]);
 
+  async function testPhone() {
+    setBusy(true);
+    setTestStatus("Sending a test to this device…");
+    try {
+      const worker = await navigator.serviceWorker.getRegistration("/");
+      const subscription = await worker?.pushManager.getSubscription();
+      if (!subscription || Notification.permission !== "granted") {
+        setPushStatus(s=>s && {...s, subscribed:false});
+        throw Error("Allow alerts in your phone settings, then turn notifications on.");
+      }
+      const {data} = await api.post<{state:string;reason?:string}>("/notifications/test-device",
+        {endpoint:subscription.endpoint},{timeout:20000});
+      if (data.state === "Sent") {
+        setTestStatus("Provider accepted the test. Check the notification tray. If nothing appears, check phone notification permissions and Do Not Disturb.");
+      } else {
+        if (/HTTP (404|410)\b/.test(data.reason || "")) {
+          await subscription.unsubscribe();
+          setPushStatus(s=>s && {...s, subscribed:false});
+        }
+        setTestStatus(data.reason || "Test failed. Turn notifications off and on again.");
+      }
+    } catch (error) {
+      setTestStatus((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function toggleNotifications() {
     if (!pushStatus || busy) return;
+    setTestStatus("");
     setBusy(true);
     try {
       if (pushStatus.subscribed) {
@@ -475,7 +505,7 @@ export function NotificationSettings({
           await subscription.unsubscribe();
         }
         setPushStatus({ ...pushStatus, subscribed: false });
-        notify("Payroll notifications are off on this device.");
+          notify("Payroll notifications are off on this device.");
         return;
       }
 
@@ -508,7 +538,8 @@ export function NotificationSettings({
         auth: keys.auth,
       });
       setPushStatus({ ...pushStatus, subscribed: true });
-      notify("Payroll notifications are on for this device.");
+        notify("Payroll notifications are on for this device.");
+        setTestStatus("Registered. Select Test this phone to check delivery.");
     } catch (error) {
       notify((error as Error).message);
     } finally {
@@ -541,6 +572,10 @@ export function NotificationSettings({
             {pushStatus.subscribed ? "Turn notifications off" : "Turn notifications on"}
           </button>
         )}
+          {pushStatus?.supported && pushStatus.subscribed && (
+            <button className="btn btn-outline-secondary ms-2" disabled={busy} onClick={testPhone}>Test this phone</button>
+          )}
+          {testStatus && <p className="mt-2" role="status">{testStatus}</p>}
       </section>
     </div>
   );

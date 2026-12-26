@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import nl.martijndwars.webpush.Notification;
+import nl.martijndwars.webpush.Encoding;
 import nl.martijndwars.webpush.PushService;
 import nl.martijndwars.webpush.Subscription;
 import nl.martijndwars.webpush.Utils;
@@ -46,6 +47,7 @@ record PushStatus(boolean supported, boolean subscribed, String publicKey) {}
 record PayslipPublished(long accountId) {}
 
 record BrowserPush(String title, String body, String url) {}
+record PhoneResult(String state, String reason) {}
 
 @Service
 class PushNotifications {
@@ -111,25 +113,37 @@ class PushNotifications {
     return subscriptions.findByAccountIdAndEndpoint(current(), endpoint).isPresent();
   }
 
-  String scheduled(long deviceId, long accountId, String title, String body, boolean birthday, int ttl) {
+  static PhoneResult result(int status) {
+    if (status >= 200 && status < 300) return new PhoneResult("Sent", null);
+    String reason = switch (status) {
+      case 404, 410 -> "Subscription expired. Turn notifications on again.";
+      case 401, 403 -> "Push authorization rejected. Reconnect this device.";
+      case 413 -> "Message exceeds the provider size limit.";
+      case 429 -> "Provider rate limit reached.";
+      default -> "Provider rejected the request.";
+    };
+    return new PhoneResult(status == 429 || status >= 500 ? "Queued" : "Failed", "HTTP " + status + " · " + reason);
+  }
+
+  PhoneResult scheduled(long deviceId, long accountId, String title, String body, boolean birthday, int ttl) {
     var device = subscriptions.findById(deviceId).orElse(null);
     if (push == null || ttl <= 0 || device == null ||
-        subscriptions.findByAccountIdAndEndpoint(accountId, device.endpoint).isEmpty()) return "Failed";
+        subscriptions.findByAccountIdAndEndpoint(accountId, device.endpoint).isEmpty())
+      return new PhoneResult("Failed", ttl <= 0 ? "Delivery window ended." : "Device unavailable. Reconnect notifications.");
     try {
       var data = json.writeValueAsBytes(new BrowserPush(title, shorten(body), birthday ? "/" : "/notifications"));
       var request = new Notification(device.endpoint, Utils.loadPublicKey(device.p256dh),
         Base64.getUrlDecoder().decode(device.auth), data, ttl);
-      int status = push.send(request).getStatusLine().getStatusCode();
+      int status = push.send(request, Encoding.AES128GCM).getStatusLine().getStatusCode();
       if (status == 404 || status == 410) subscriptions.delete(device);
-      if (status == 429 || status >= 500) return "Queued";
-      return status >= 200 && status < 300 ? "Sent" : "Failed";
+      return result(status);
     } catch (InterruptedException ex) {
       Thread.currentThread().interrupt();
-      return "Queued";
+      return new PhoneResult("Queued", "Delivery interrupted.");
     } catch (IOException | ExecutionException ex) {
-      return "Queued";
+      return new PhoneResult("Queued", "Push provider connection failed.");
     } catch (GeneralSecurityException | JoseException | IllegalArgumentException ex) {
-      return "Failed";
+      return new PhoneResult("Failed", "Could not prepare secure notification. Reconnect this device.");
     }
   }
 
@@ -230,7 +244,7 @@ class PushNotifications {
           payload,
           86400
         );
-        HttpResponse response = push.send(notification);
+        HttpResponse response = push.send(notification, Encoding.AES128GCM);
         int status = response.getStatusLine().getStatusCode();
         if (status == 404 || status == 410) {
           subscriptions.delete(device);
@@ -263,8 +277,23 @@ class EmployeeNotificationsApi {
 
   private final PushNotifications notifications;
 
-  EmployeeNotificationsApi(PushNotifications notifications) {
+  private final org.springframework.jdbc.core.JdbcTemplate db;
+
+  EmployeeNotificationsApi(PushNotifications notifications, org.springframework.jdbc.core.JdbcTemplate db) {
     this.notifications = notifications;
+    this.db = db;
+  }
+
+  @PostMapping("/test-device")
+  PhoneResult testDevice(@jakarta.validation.Valid @RequestBody PushEndpoint input) {
+    long owner = current();
+    var ids = db.queryForList("select id from push_subscriptions where account_id=? and endpoint=?",
+      Long.class, owner, input.endpoint());
+    if (ids.isEmpty()) return new PhoneResult("Failed", "Turn notifications on for this device first.");
+    long id = ids.getFirst(), now = System.currentTimeMillis();
+    if (db.update("update push_subscriptions set last_test_ms=? where id=? and account_id=? and (last_test_ms is null or last_test_ms<?)",
+      now, id, owner, now-30000) == 0) return new PhoneResult("Failed", "Wait 30 seconds before testing again.");
+    return notifications.scheduled(id, owner, "Maarto Payroll", "Notifications are working on this device.", false, 120);
   }
 
   @GetMapping

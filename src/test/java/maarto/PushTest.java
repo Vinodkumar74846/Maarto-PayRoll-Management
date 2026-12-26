@@ -40,6 +40,24 @@ class PushTest {
   @Autowired PushNotifications browser;
   @Autowired BrowserKeys keys;
 
+  @Test void preparesModernPushAndClassifiesResponses() throws Exception {
+    var pair = keys.load();
+    var push = new nl.martijndwars.webpush.PushService(pair[0],pair[1],"mailto:test@maarto.com");
+    var generator = java.security.KeyPairGenerator.getInstance("EC","BC");
+    generator.initialize(new java.security.spec.ECGenParameterSpec("secp256r1"));
+    var device = generator.generateKeyPair();
+    var msg = new nl.martijndwars.webpush.Notification("https://fcm.googleapis.com/fcm/send/local-test",
+      device.getPublic(),new byte[16],"{\"title\":\"Test\"}".getBytes(),120);
+    var post = push.preparePost(msg,nl.martijndwars.webpush.Encoding.AES128GCM);
+    assertEquals("aes128gcm",post.getFirstHeader("Content-Encoding").getValue());
+    assertTrue(post.getFirstHeader("Authorization").getValue().startsWith("vapid "));
+    assertEquals("Sent",PushNotifications.result(201).state());
+    assertEquals("Queued",PushNotifications.result(429).state());
+    assertEquals("Queued",PushNotifications.result(503).state());
+    assertTrue(PushNotifications.result(410).reason().contains("expired"));
+    assertTrue(PushNotifications.result(403).reason().contains("403"));
+  }
+
   @Test void browserFallbackAndInbox() throws Exception {
     assertTrue(browser.available());
     assertArrayEquals(keys.load(), keys.load());
@@ -107,6 +125,7 @@ class PushTest {
     worker.dispatch(id, now + 1800000);
     assertEquals(2, api.history(id, 0).size());
     assertEquals("Failed", api.history(id, 0).getFirst().get("state"));
+    assertEquals("No registered device at send time.",api.history(id,0).getFirst().get("failure_reason"));
     assertNotNull(api.list(0).get("jobs"));
   }
 

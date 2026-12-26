@@ -159,7 +159,10 @@ class PushApi {
       jobs,
       "people",
       db.queryForList(
-        "select e.id,e.code,e.person,d.label " + ACTIVE + " order by e.code"
+        "select e.id,e.code,e.person,d.label, " +
+        "(select count(*) from push_subscriptions s where s.account_id=e.account_id) + " +
+        (firebase.config().isEmpty() ? "0" : "(select count(*) from fcm_device f where f.employee_id=e.id)") +
+        " as registrations " + ACTIVE + " order by e.code"
       )
     );
   }
@@ -172,7 +175,7 @@ class PushApi {
     require(page >= 0 && page <= 100000, "Invalid page");
     return db.queryForList(
       """
-      select r.title,r.body,r.scheduled,r.interval_min,d.state,d.sent,d.attempts,e.code,e.person
+      select r.title,r.body,r.scheduled,r.interval_min,d.state,d.sent,d.attempts,d.failure_reason,e.code,e.person
       from push_run r join push_delivery d on d.occurrence=r.id join employees e on e.id=d.employee_id
       where r.job=? order by d.id desc limit 50 offset ?
       """,

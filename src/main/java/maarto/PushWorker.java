@@ -190,7 +190,7 @@ class PushWorker {
         """, run, now, employee
       );
       if (devices == 0) db.update(
-        "insert into push_delivery(occurrence,employee_id,state) values(?,?,'Failed')",
+        "insert into push_delivery(occurrence,employee_id,state,failure_reason) values(?,?,'Failed','No registered device at send time.')",
         run,
         employee
       );
@@ -229,7 +229,7 @@ class PushWorker {
       id
     );
     if (rows.isEmpty()) {
-      db.update("update push_delivery set state='Failed' where id=?", id);
+      db.update("update push_delivery set state='Failed',failure_reason='Device or recipient no longer available.' where id=?", id);
       return;
     }
     var row = rows.getFirst();
@@ -237,10 +237,12 @@ class PushWorker {
     boolean birthday = (Boolean) row.get("birthday");
     String token = (String) row.get("token");
     Long subscription = (Long) row.get("browser_device");
-    String outcome = subscription != null ? browser.scheduled(
+    PhoneResult result = subscription != null ? browser.scheduled(
       subscription, (Long) row.get("account_id"), (String) row.get("title"), (String) row.get("body"),
       birthday, birthday ? (int)(((Long) row.get("until_ms") - now) / 1000) : 86400
-    ) : sender.send(
+    ) : null;
+    String reason = result == null ? null : result.reason();
+    String outcome = result != null ? result.state() : sender.send(
       token,
       (Long) row.get("id"),
       (String) row.get("title"),
@@ -249,12 +251,15 @@ class PushWorker {
       birthday ? ((Long) row.get("until_ms") - now) / 1000 : 86400
     );
     if (outcome.equals("Invalid")) {
+      reason = "Firebase registration expired. Reconnect this device.";
       db.update("delete from fcm_device where token=?", token);
       outcome = "Failed";
     }
     if (attempt >= 4 && outcome.equals("Queued")) outcome = "Failed";
+    if (reason == null && outcome.equals("Failed")) reason = "Firebase could not deliver the message.";
     db.update(
-      "update push_delivery set state=?,sent=?,retry_at=? where id=? and attempts=?",
+      "update push_delivery set failure_reason=?,state=?,sent=?,retry_at=? where id=? and attempts=?",
+      reason,
       outcome,
       outcome.equals("Sent") ? System.currentTimeMillis() : null,
       now + 60000L * (1L << (attempt - 1)),
