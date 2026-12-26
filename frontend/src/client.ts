@@ -163,10 +163,10 @@ export async function logout() {
     location.replace("/");
   }
 }
-export async function changePassword(currentPassword: string, newPassword: string) {
+export async function changePassword(currentPassword: string, newPassword: string, phone: string, pin: string) {
   const { data } = await api.post<Session>(
     "/auth/browser/change-password",
-    { currentPassword, newPassword },
+    { currentPassword, newPassword, phone, pin },
     options,
   );
   remember(String(Date.now()));

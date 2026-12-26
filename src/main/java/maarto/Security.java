@@ -174,8 +174,11 @@ record EmailInput(@NotBlank @Email String email) {}
 
 record PasswordChange(
   @NotBlank @Size(max = 72) String currentPassword,
-  @NotBlank @Size(min = 5, max = 72) String newPassword
+  @NotBlank @Size(min = 5, max = 72) String newPassword,
+  String phone, String pin
 ) {}
+
+record PasswordReset(@NotBlank String token, @NotBlank @Size(min=5,max=72) String password, String phone, String pin) {}
 
 @Service
 @Transactional
@@ -240,13 +243,37 @@ class IdentityService {
     ledger.log("Admin changed password for account " + account.id);
   }
 
-  Session changePassword(String currentPassword, String newPassword) {
+  @Value("${ADMIN_CHANGE_VERIFIER:}")
+  private String configuredVerifier;
+  private static final String DEFAULT_VERIFIER = "$2a$12$TwoMN/6qkUC52OwT3E4pveTrK/EP5JlRux1Xp2cYeehzf15tvcsEe";
+  private final Map<Long, ArrayDeque<Long>> verificationAttempts = new ConcurrentHashMap<>();
+
+  private void verifyAdmin(Account account, String phone, String pin) {
+    if (!"ADMIN".equals(account.role.label)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+    var recent = verificationAttempts.computeIfAbsent(account.id, k -> new ArrayDeque<>());
+    synchronized (recent) {
+      long now = System.currentTimeMillis();
+      while (!recent.isEmpty() && recent.getFirst() <= now - 300000) recent.removeFirst();
+      if (recent.size() >= 5) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+        "Too many verification attempts. Try again in five minutes.");
+      String verifier = configuredVerifier.isBlank() ? DEFAULT_VERIFIER : configuredVerifier;
+      if (phone == null || !phone.matches("[0-9]{10}") || pin == null || !pin.matches("[0-9]{4}") ||
+          !bcrypt.matches(phone + ":" + pin, verifier)) {
+        recent.addLast(now);
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Incorrect admin phone number or PIN.");
+      }
+      recent.clear();
+    }
+  }
+
+  Session changePassword(PasswordChange input) {
     var account = found(accounts.findById(current()));
-    if (!bcrypt.matches(currentPassword, account.hash)) throw new ResponseStatusException(
+    if (!bcrypt.matches(input.currentPassword(), account.hash)) throw new ResponseStatusException(
       HttpStatus.BAD_REQUEST,
       "Current password is incorrect"
     );
-    account.hash = hash(newPassword);
+    verifyAdmin(account, input.phone(), input.pin());
+    account.hash = hash(input.newPassword());
     account.failures = 0;
     account.blocked = 0;
     revoke(account);
@@ -364,8 +391,9 @@ class IdentityService {
       .ifPresent(a -> mail.reset(a.email, issue(a, "reset", 900)));
   }
 
-  void reset(Secret input) {
-    var a = consume(input, "reset");
+  void reset(PasswordReset input) {
+    var a = consume(new Secret(input.token(), null), "reset");
+    if ("ADMIN".equals(a.role.label)) verifyAdmin(a, input.phone(), input.pin());
     a.hash = hash(input.password());
     a.blocked = 0;
     a.failures = 0;
@@ -441,7 +469,8 @@ class AuthController {
   @PostMapping(value = "/browser/change-password", headers = "X-Maarto=1")
   @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
   ResponseEntity<?> browserChangePassword(@RequestBody @Valid PasswordChange input) {
-    return browserSession(identity.changePassword(input.currentPassword(), input.newPassword()));
+    limit("password-" + current());
+    return browserSession(identity.changePassword(input));
   }
 
   @PostMapping("/refresh")
@@ -461,7 +490,7 @@ class AuthController {
   }
 
   @PostMapping("/reset-password")
-  void reset(@RequestBody @Valid Secret input) {
+  void reset(@RequestBody @Valid PasswordReset input) {
     identity.reset(input);
   }
 }

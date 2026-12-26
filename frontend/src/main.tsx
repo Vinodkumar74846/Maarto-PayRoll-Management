@@ -59,7 +59,7 @@ function Login({ enter, manual }: { enter: (s: Session) => void; manual: () => v
         enter(await signIn(values.email.trim(), values.password));
       } else {
         if (mode === "forgot") await api.post("/auth/forgot-password", { email: values.email });
-        else await api.post("/auth/reset-password", { token, password: values.password });
+        else await api.post("/auth/reset-password", { token, password: values.password, phone: values.phone, pin: values.pin });
         tell(
           mode === "forgot"
             ? "If your account exists, check your email for a reset link."
@@ -132,6 +132,11 @@ function Login({ enter, manual }: { enter: (s: Session) => void; manual: () => v
               </div>
             </label>
           )}
+          {mode === "reset" && <details className="mt-3">
+            <summary>Admin verification (required for admins)</summary>
+            <label>Admin phone number<input className="form-control" type="tel" inputMode="numeric" maxLength={10} {...register("phone")} /></label>
+            <label>4-digit PIN<input className="form-control" type="password" inputMode="numeric" maxLength={4} autoComplete="off" {...register("pin")} /></label>
+          </details>}
           {mode === "login" && (
             <button
               className="link float-end"
@@ -309,11 +314,11 @@ function App() {
   }, [session, admin, viewingSupport]);
   const pages = session
     ? admin
-      ? ["Homepage", "Employees", "Attendance", "Payslips", "Notifications", "Push Notification Management", "Settings", supportPage, "Change Password"]
+      ? ["Homepage", "Employees", "Attendance", "Payslips", "Notifications", "Push Notification Management", "Settings", supportPage]
       : ["Homepage", "Attendance", "Payslips", "Notifications", "Settings", supportPage]
     : [];
   const employeeId = admin && /^employees\/\d+$/.test(path) ? path.split("/")[1] : undefined;
-  const page = path === "profile" ? "Profile" : employeeId
+  const page = admin && path === "change-password" ? "Change Password" : path === "profile" ? "Profile" : employeeId
     ? "Employee Details"
     : pages.find((x) => slug(x) === path) || "Homepage";
   return (

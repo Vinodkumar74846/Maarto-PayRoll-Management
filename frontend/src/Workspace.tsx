@@ -276,7 +276,7 @@ function PasswordSettings({ notify }: { notify: (message: string) => void }) {
     }
     setBusy(true);
     try {
-      await changePassword(currentPassword, newPassword);
+      await changePassword(currentPassword, newPassword, String(form.get("phone")), String(form.get("pin")));
       formElement.reset();
       notify("Password updated.");
     } catch (e) {
@@ -288,9 +288,17 @@ function PasswordSettings({ notify }: { notify: (message: string) => void }) {
 
   return (
     <section className="panel password-settings">
-      <h3>Change password</h3>
-      <p>Use at least 5 characters. Updating your password signs out other active sessions.</p>
+      <h3>Verify your admin account</h3>
+      <p>Enter the registered phone number and fixed PIN. No SMS will be sent.</p>
       <form className="fields" onSubmit={submit}>
+        <label>
+          Admin phone number
+          <input className="form-control" type="tel" inputMode="numeric" name="phone" autoComplete="tel-national" pattern="[0-9]{10}" maxLength={10} placeholder="10 digits" required />
+        </label>
+        <label>
+          4-digit PIN
+          <input className="form-control" type="password" inputMode="numeric" name="pin" autoComplete="off" pattern="[0-9]{4}" maxLength={4} required />
+        </label>
         <label>
           Current password
           <input className="form-control" type="password" name="currentPassword" autoComplete="current-password" required />
@@ -303,6 +311,7 @@ function PasswordSettings({ notify }: { notify: (message: string) => void }) {
           Confirm new password
           <input className="form-control" type="password" name="confirmPassword" autoComplete="new-password" minLength={5} maxLength={72} required />
         </label>
+        <p>Use at least 5 characters. Updating your password signs out other active sessions.</p>
         {error && <div role="alert" className="text-danger">{error}</div>}
         <button className="btn btn-primary" type="submit" disabled={busy}>
           {busy ? "Updating…" : "Update password"}
