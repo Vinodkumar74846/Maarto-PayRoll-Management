@@ -27,24 +27,13 @@ function Dashboard({ summary }: { summary: Row }) {
     </div>
   );
 }
-function EmployeeOverview({
-  summary,
-  notify,
-}: {
-  summary: Row;
-  notify: (message: string) => void;
-}) {
+function EmployeeOverview({ summary }: { summary: Row }) {
   const employee: Row = summary.profile.data;
   const months: Row[] = summary.months || [];
   const attendanceCount = months.filter((month) => month.attendance).length;
   const payslipCount = months.filter((month) => month.payroll).length;
   const paidLeaveDays = months.reduce((total, month) => total + (month.attendance?.paid || 0), 0);
   const unpaidLeaveDays = months.reduce((total, month) => total + (month.attendance?.unpaid || 0), 0);
-  const monthName = (period: string) =>
-    new Date(period + "-01T12:00:00").toLocaleDateString(undefined, {
-      month: "long",
-      year: "numeric",
-    });
   return (
     <>
       <section className="panel employee-welcome">
@@ -75,91 +64,6 @@ function EmployeeOverview({
           </div>
         ))}
       </div>
-      <section className="panel employee-months">
-        <div className="bar employee-months-heading">
-          <div>
-            <h3>Attendance &amp; salary history</h3>
-            <p>Previous three completed months</p>
-          </div>
-          <Link to="/payslips?history=all">
-            Full salary history <i className="bi bi-arrow-right" />
-          </Link>
-        </div>
-        <div className="month-grid">
-          {months.map((month) => {
-            const attendance = month.attendance;
-            const pay = month.payroll;
-            const data = pay?.data;
-            return (
-              <article className="month-card" key={month.period}>
-                <div className="bar month-heading">
-                  <h3>{monthName(month.period)}</h3>
-                  {pay && <span className={"pill " + pay.state}>{pay.state}</span>}
-                </div>
-                <section>
-                  <h4>Attendance</h4>
-                  {attendance ? (
-                    <div className="month-metrics">
-                      {[
-                        ["Scheduled", attendance.scheduled],
-                        ["Total attended days", attendance.present],
-                        ["Paid leave", attendance.paid],
-                        ["Unpaid leave", attendance.unpaid],
-                        ["Half days", attendance.halves],
-                        ["Sundays worked", attendance.sundays],
-                      ].map(([label, value]) => (
-                        <div key={label}>
-                          <span>{label}</span>
-                          <strong>{value}</strong>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="month-empty">Attendance has not been recorded for this month.</p>
-                  )}
-                </section>
-                <section>
-                  <h4>Salary &amp; payslip</h4>
-                  {data ? (
-                    <>
-                      <div className="month-metrics">
-                        <div>
-                          <span>Total earnings</span>
-                          <strong>{money(Number(data.gross))}</strong>
-                        </div>
-                        <div>
-                          <span>Deductions</span>
-                          <strong>{money(Number(data.deducted))}</strong>
-                        </div>
-                        <div>
-                          <span>Net pay</span>
-                          <strong>{money(Number(data.net))}</strong>
-                        </div>
-                      </div>
-                      <button
-                        className="btn btn-light mt-3"
-                        onClick={() =>
-                          download(
-                            "/employee/payslips/" + pay.id + "/download",
-                            employee.code + "-" + month.period + ".pdf",
-                          ).catch((e) => notify(e.message))
-                        }
-                      >
-                        <i className="bi bi-download" /> Download payslip
-                      </button>
-                    </>
-                  ) : (
-                    <p className="month-empty">
-                      No published payslip yet. It will appear after your admin calculates, approves, and
-                      publishes payroll.
-                    </p>
-                  )}
-                </section>
-              </article>
-            );
-          })}
-        </div>
-      </section>
     </>
   );
 }
@@ -661,7 +565,7 @@ export default function Workspace({
       ) : overview && admin && summary ? (
         <Dashboard summary={summary} />
       ) : overview && !admin && summary ? (
-        <EmployeeOverview summary={summary} notify={notify} />
+        <EmployeeOverview summary={summary} />
       ) : (
         <>
           <section className="panel listing">
