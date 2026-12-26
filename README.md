@@ -74,17 +74,6 @@ On Linux the default PDF font is /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
 
 Admins and employees use the same sign-in page. Your account determines which dashboard opens. On a fresh dev database without admin overrides, use the credentials below.
 
-| Portal | Email | Password |
-| --- | --- | --- |
-| Admin | Admin@maarto.com | Admin@2026 |
-| Jai (EMP001) | emp01@maarto.com | Maarto@2026 |
-| Vinod (EMP002) | emp02@maarto.com | Maarto@2026 |
-| Sireesha (EMP003) | emp03@maarto.com | Maarto@2026 |
-| Raj (EMP004) | emp04@maarto.com | Maarto@2026 |
-| Gopi (EMP005) | emp05@maarto.com | Maarto@2026 |
-| Lokesh (EMP006) | emp06@maarto.com | Maarto@2026 |
-| Naveen (EMP007) | emp07@maarto.com | Maarto@2026 |
-| Siri (EMP008) | emp08@maarto.com | Maarto@2026 |
 
 Dev startup creates missing demo employees and publishes sample attendance and payslips for the previous completed month when no attendance already exists for that employee. Demo accounts and payroll data are available only in the dev profile; never share a dev database with production. Use the [interactive API documentation](http://localhost:8080/swagger-ui/index.html) or [OpenAPI JSON](http://localhost:8080/v3/api-docs) on the direct dev backend. POST /api/v1/auth/login with email and password, then paste the access field into Swagger's bearer authorization dialog. Production disables the documentation endpoints. Health is available internally at /actuator/health.
 
